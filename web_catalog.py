@@ -25,13 +25,19 @@ class CatalogSession:
         return getattr(self.http, name)
 
 
-def search_url(base_url, query, price_to=None, page=1):
+# Catégories Vinted relevées le 18/12/2026 (vinted.be).
+CATEGORY_CONSOLES = 3025
+
+
+def search_url(base_url, query, price_to=None, page=1, catalog_ids=()):
     parts = urlsplit(base_url)
     if parts.scheme != 'https' or parts.netloc != 'www.vinted.be' or parts.path not in ('', '/'):
         raise ValueError('Le lecteur web attend https://www.vinted.be')
-    params = {'search_text': query, 'order': 'newest_first', 'page': max(1, int(page))}
+    params = [('search_text', query), ('order', 'newest_first'), ('page', max(1, int(page)))]
     if price_to is not None:
-        params['price_to'] = float(price_to)
+        params.append(('price_to', float(price_to)))
+    for catalog_id in catalog_ids or ():
+        params.append(('catalog[]', int(catalog_id)))
     return 'https://www.vinted.be/catalog?' + urlencode(params)
 
 
@@ -240,16 +246,42 @@ class WebCatalog:
             if self.manager:
                 await self.manager.stop()
 
-    async def read(self, query, price_to, page, per_page, limiter, stats):
+    async def item_status(self, item_id, limiter):
+        """Lit la page d'une annonce : vendue / réservée / retirée / en ligne
+        (voir item_status.py), ou None si la page ne permet pas de conclure."""
+        from item_status import item_url, parse_item_status
+        async with self.limit:
+            if self.stopped:
+                return None
+            await limiter.wait('item', cost=1.0)
+            page = await self.context.new_page()
+            try:
+                response = await page.goto(item_url(item_id, self.base_url),
+                                           wait_until='domcontentloaded', timeout=20000)
+                status = response.status if response else 0
+                await limiter.register_response(status, response.headers if response else {}, 'item')
+                if status in (401, 403, 429):
+                    self.stopped = f'Accès web refusé (HTTP {status}). Aucun contournement tenté.'
+                    return None
+                return parse_item_status(await page.content(), status)
+            except Exception as exc:
+                LOGGER.warning('Statut annonce %s illisible : %s', item_id, type(exc).__name__)
+                return None
+            finally:
+                await page.close()
+
+    async def read(self, query, price_to, page, per_page, limiter, stats, catalog_ids=()):
         async with self.limit:
             if self.stopped:
                 raise CatalogUnavailable(self.stopped)
-            return await self._read(query, price_to, page, per_page, limiter, stats)
+            return await self._read(query, price_to, page, per_page, limiter, stats,
+                                    catalog_ids)
 
-    async def _read(self, query, price_to, page_number, per_page, limiter, stats):
+    async def _read(self, query, price_to, page_number, per_page, limiter, stats,
+                    catalog_ids=()):
         page = await self.context.new_page()
         pending, payloads = set(), []
-        url = search_url(self.base_url, query, price_to, page_number)
+        url = search_url(self.base_url, query, price_to, page_number, catalog_ids)
 
         async def response_data(response):
             if not matches_search(response.url, query, page_number):

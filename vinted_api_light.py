@@ -79,7 +79,7 @@ ALERT_FIELDS = [
     "resale_low", "resale_high", "margin_low", "margin_high", "roi_low",
     "demand_score", "target_price", "price_zone", "photo_condition",
     "photo_confidence", "photo_risk", "risk", "reason", "url", "item_id",
-    "fast_sale_rate", "fast_sale_samples", "fast_sale_price",
+    "fast_sale_rate", "fast_sale_samples", "fast_sale_price", "max_offer",
 ]
 
 logging.basicConfig(
@@ -854,6 +854,24 @@ def fee_estimate(price, cfg):
     return (float(bp.get("fixed", 0.70)) +
             float(bp.get("pct", 0.05)) * price +
             float(cfg.get("shipping_estimate", 4.50)))
+
+def max_offer_price(rule, cfg):
+    """Prix maximum à proposer : revente prudente − frais − marge visée.
+
+    prix + protection(prix) + livraison + marge ≤ revente, avec
+    protection = fixe + pct × prix (mêmes frais que fee_estimate).
+    """
+    resale = rule.get("resale_low")
+    if resale is None:
+        return None
+    bp = cfg.get("buyer_protection_estimate", {})
+    fixed = float(bp.get("fixed", 0.70))
+    pct = float(bp.get("pct", 0.05))
+    shipping = float(cfg.get("shipping_estimate", 4.50))
+    margin = float(rule.get("min_margin", cfg.get("min_margin", 25)))
+    ceiling = (float(resale) - margin - shipping - fixed) / (1 + pct)
+    return max(0, int(ceiling))
+
 
 def score_candidate(rule, price, cfg):
     total = price + fee_estimate(price, cfg)
@@ -2104,8 +2122,8 @@ async def scan_search(search, cfg, blacklist, seen_ids, seen_meta,
             break
     if velocity is not None and items:
         # Lecture complète « plus récent d'abord », avant tout dédoublonnage :
-        # c'est elle qui révèle les annonces vendues depuis le passage précédent.
-        sold = velocity.observe(
+        # elle signale les annonces DISPARUES (statut inconnu, à vérifier).
+        vanished = velocity.observe(
             f"{norm(query)}|{search.get('price_to')}",
             [{
                 "id": item.get("id"), "title": item.get("title", ""),
@@ -2113,10 +2131,8 @@ async def scan_search(search, cfg, blacklist, seen_ids, seen_meta,
                 "created": _epoch(catalog_timestamp(item)),
             } for item in items],
         )
-        if sold:
-            stats["vanished_listings"] = stats.get("vanished_listings", 0) + len(sold)
-            stats["vanished_fast"] = stats.get("vanished_fast", 0) + sum(
-                1 for event in sold if event["fast"])
+        if vanished:
+            stats["vanished_listings"] = stats.get("vanished_listings", 0) + len(vanished)
         # Rattacher CHAQUE annonce lue à son produit (pas seulement les
         # récentes) : c'est ce qui permet de savoir quels produits partent
         # vite. Une seule fois par annonce, ~2 ms chacune.
@@ -2374,6 +2390,7 @@ async def scan_search(search, cfg, blacklist, seen_ids, seen_meta,
             ))),
             "url": f"{base_url}/items/{item_id}",
             "item_id": item_id,
+            "max_offer": max_offer_price(matched_rule, cfg),
             "fast_sale_rate": speed["fast_rate"] if speed else "",
             "fast_sale_samples": speed["samples"] if speed else "",
             "fast_sale_price": (speed or {}).get("fast_price") or "",
@@ -2793,13 +2810,24 @@ async def main_async():
 
         total_alerts = len(selected)
 
+        # Une disparition n'est pas une vente : on lit la page de quelques
+        # annonces disparues pour connaître leur vrai statut.
+        confirmed = {}
+        for item_id in velocity.pending_checks(cfg.get("sale_checks_per_cycle", 6)):
+            if reader.stopped:
+                break
+            status = await reader.item_status(item_id, limiter)
+            if velocity.confirm(item_id, status):
+                confirmed[status] = confirmed.get(status, 0) + 1
         state_started = time.perf_counter()
         velocity.save()
-        if stats.get("vanished_listings"):
+        if stats.get("vanished_listings") or confirmed:
             LOGGER.info(
-                "Ventes repérées | %s annonces disparues | %s en moins de %s min",
-                stats["vanished_listings"], stats.get("vanished_fast", 0),
-                cfg.get("fast_sale_minutes", 30),
+                "Disparitions | %s annonces disparues (statut inconnu) | pages vérifiées : "
+                "%s vendue(s), %s réservée(s), %s retirée(s), %s encore en ligne",
+                stats.get("vanished_listings", 0), confirmed.get("vendue", 0),
+                confirmed.get("reservee", 0), confirmed.get("retiree", 0),
+                confirmed.get("en_ligne", 0),
             )
         save_cycle_state(
             seen_ids, seen_meta, cfg.get("_next_scan_cursor", scan_cursor),

@@ -42,6 +42,45 @@ class BuildCommandTests(unittest.TestCase):
         self.assertEqual(pause, 90)
 
 
+class RepairCatalogValidationTests(unittest.TestCase):
+    def test_form_values_are_cleaned(self):
+        clean = dashboard.clean_repair_catalog({
+            "regles": {"achat_max": "300", "marge_min": 100},
+            "modeles": [{
+                "nom": "  PS5  ", "variantes": "ps5, playstation 5, ps5",
+                "exclure": ["digital"], "revente_prudente": "350",
+                "pannes": [
+                    {"nom": "Lecteur", "mots": "lecteur hs, lezer kapot", "piece": "70,5"},
+                    {"nom": "", "mots": "vide", "piece": 1},
+                ],
+            }],
+        })
+        model = clean["modeles"][0]
+        self.assertEqual(model["nom"], "PS5")
+        self.assertEqual(model["variantes"], ["ps5", "playstation 5"])
+        self.assertEqual(model["revente_prudente"], 350)
+        self.assertEqual(model["pannes"], [{"nom": "Lecteur", "mots": ["lecteur hs", "lezer kapot"],
+                                            "composants": [], "piece": 70.5}])
+        self.assertEqual(clean["regles"]["achat_max"], 300)
+
+    def test_bad_values_are_refused(self):
+        for data in (
+            {"modeles": [{"nom": "", "variantes": ["ps5"]}]},
+            {"modeles": [{"nom": "PS5", "variantes": []}]},
+            {"modeles": [{"nom": "PS5", "variantes": ["ps5"], "revente_prudente": "abc"}]},
+            {"modeles": [{"nom": "PS5", "variantes": ["ps5"], "revente_prudente": -5}]},
+        ):
+            with self.subTest(data=data):
+                with self.assertRaises(web.HTTPBadRequest):
+                    dashboard.clean_repair_catalog(data)
+
+    def test_repair_job_commands(self):
+        _, argv, _, _ = dashboard.build_command("repair", {})
+        self.assertIn("--once", argv)
+        label, argv, _, _ = dashboard.build_command("repair", {"loop": True, "interval": 600})
+        self.assertEqual(argv[argv.index("--interval") + 1], "600")
+
+
 class FileCacheTests(unittest.TestCase):
     def test_rebuilds_only_when_file_changes(self):
         import os

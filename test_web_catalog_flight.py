@@ -65,6 +65,16 @@ class FlightCatalogTests(unittest.TestCase):
         self.assertEqual(older["created_at_ts"], 2_000_000_000 - 600)
         self.assertTrue(older["created_estimated"])
 
+    def test_category_filter_in_search_url(self):
+        from urllib.parse import parse_qs, urlsplit
+        from web_catalog import CATEGORY_CONSOLES, search_url
+        url = search_url("https://www.vinted.be", "ps5 hs", 300, 1, (CATEGORY_CONSOLES,))
+        params = parse_qs(urlsplit(url).query)
+        self.assertEqual(params["catalog[]"], ["3025"])
+        self.assertEqual(params["price_to"], ["300.0"])
+        self.assertNotIn("catalog[]", parse_qs(urlsplit(search_url(
+            "https://www.vinted.be", "ps5")).query))
+
     def test_real_timestamp_is_never_overwritten(self):
         item = {"id": 5, "created_at_ts": 123}
         stamp_estimated_ages([item], IdClock(), now=2_000_000_000)

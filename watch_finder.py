@@ -44,6 +44,7 @@ SHIPPING_LOOKUPS_PER_CYCLE = 6  # pages d'annonces ouvertes par cycle (anti-429)
 MAX_CONSECUTIVE_BLOCKS = 6      # on arrête si Vinted bloque sans jamais répondre
 MAX_CONSECUTIVE_ERRORS = 20
 SWEEP_EVERY = 8                 # cycles entre deux balayages « moins cher d'abord »
+SALE_CHECKS_PER_CYCLE = 2       # pages d'annonces disparues vérifiées par cycle
 
 # Un même article s'écrit de plusieurs façons : les deux sens sont utilisés
 # pour chercher ET pour reconnaître les titres.
@@ -254,6 +255,23 @@ async def new_page(browser):
     return await context.new_page()
 
 
+async def read_item_status(page, item_id):
+    """Statut réel d'une annonce disparue (vendue, réservée, retirée, en ligne)."""
+    from item_status import item_url, parse_item_status
+    try:
+        response = await page.goto(item_url(item_id), wait_until="domcontentloaded",
+                                   timeout=30000)
+        status = response.status if response else 0
+        if status in (401, 403, 429):
+            raise VintedBlocked(f"Vinted refuse l'accès (HTTP {status}). Réessaie plus tard.")
+        await asyncio.sleep(1.0)
+        return parse_item_status(await page.content(), status)
+    except VintedBlocked:
+        raise
+    except Exception:
+        return None
+
+
 async def lookup_shipping(page, row):
     try:
         row["shipping"] = await read_shipping(page, row["url"])
@@ -381,17 +399,12 @@ async def watch(args) -> int:
                     new_total = 0
                     for query in queries:
                         rows = await read_newest(page, query, state["seen"])
-                        # Vitesse de vente : la page « plus récent d'abord »
-                        # rechargée toutes les ~45 s révèle les ventes éclair.
-                        sold = velocity.observe(f"watch:{plain(query)}", rows)
+                        # Disparitions = signal seulement ; la vente est
+                        # confirmée plus bas en lisant la page de l'annonce.
+                        velocity.observe(f"watch:{plain(query)}", rows)
                         for row in rows:
                             if matches_any(row, match_queries, bad_terms, args.lots):
                                 velocity.tag(row["id"], args.article)
-                        fast_sold = [e for e in sold if e["fast"] and e["product"] == args.article]
-                        for event in fast_sold:
-                            log(f"VENDU EN {event['minutes']:.0f} MIN : {event['title'][:60]} "
-                                f"| {event['price'] or 0:.2f} €")
-                        state["_speed"] = velocity.product_stats(args.article)
                         fresh, _known = split_new(rows, state, mark=False)
                         new_total += len(fresh)
                         total_alerts += await handle_new(
@@ -402,6 +415,15 @@ async def watch(args) -> int:
                         for row in await read_cheapest(page, args.article, price_from, price_to):
                             total_alerts += await consider(
                                 page, row, args, match_queries, bad_terms, state, found_path, budget)
+                    for item_id in velocity.pending_checks(SALE_CHECKS_PER_CYCLE):
+                        if velocity.items.get(item_id, {}).get("product") != args.article:
+                            continue                  # seules nos annonces nous intéressent
+                        status = await read_item_status(page, item_id)
+                        if velocity.confirm(item_id, status) == "vendue":
+                            item = velocity.items[item_id]
+                            log(f"VENDUE (confirmé) : {item.get('title', '')[:60]} | "
+                                f"{item.get('price') or 0:.2f} €")
+                    state["_speed"] = velocity.product_stats(args.article)
                     blocks = errors = 0
                     successes += 1
                     save_state(state_path, state)

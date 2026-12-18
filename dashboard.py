@@ -106,6 +106,7 @@ def read_alerts(limit=150):
             "fast_rate": _number(row.get("fast_sale_rate")),
             "fast_samples": _number(row.get("fast_sale_samples")),
             "fast_price": _number(row.get("fast_sale_price")),
+            "max_offer": _number(row.get("max_offer")),
         })
     alerts.reverse()
     return alerts
@@ -146,6 +147,52 @@ def read_finds(limit=150):
             })
     finds.sort(key=lambda row: row["time"], reverse=True)
     return finds[:limit]
+
+
+def read_repairs(limit=200):
+    """Annonces du mode « À réparer » (runtime_data/reparations.jsonl)."""
+    path = DATA_DIR / "reparations.jsonl"
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()[-limit:]
+    except OSError:
+        return []
+    rows = []
+    for line in lines:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        rows.append({
+            "source": "repair",
+            "id": str(row.get("id", "")),
+            "time": row.get("time", ""),
+            "title": row.get("title", ""),
+            "url": row.get("url", ""),
+            "image": row.get("image", ""),
+            "price": _number(row.get("prix")),
+            "cost": None,
+            "margin": _number(row.get("marge")),
+            "roi": None,
+            "resale": _number(row.get("revente")),
+            "score": None,
+            "type": "REPARATION",
+            "product": row.get("modele", ""),
+            "zone": row.get("statut", ""),
+            "age": _number(row.get("age_minutes")),
+            "risk": "manque : " + ", ".join(row.get("manque") or []) if row.get("manque") else "",
+            "reason": "panne : " + ", ".join(row.get("pannes") or []) if row.get("pannes") else "",
+            "max_offer": row.get("plafond"),
+            "parts": _number(row.get("pieces")),
+            "fees": _number(row.get("frais")),
+            "repair_status": row.get("statut", ""),
+            "fast_rate": None, "fast_samples": None, "fast_price": None,
+        })
+    rows.reverse()
+    # Une annonce revue plusieurs fois : on garde la plus récente évaluation.
+    unique = {}
+    for row in rows:
+        unique.setdefault(row["id"], row)
+    return list(unique.values())
 
 
 def read_speed(limit=40):
@@ -311,6 +358,13 @@ def build_command(kind, params):
         return ("Scanner général" + (" (continu)" if repeat else ""),
                 python + ["vinted_api_light.py"], repeat, pause)
 
+    if kind == "repair":
+        argv = python + ["repair_scanner.py"]
+        if params.get("loop"):
+            argv += ["--interval", f"{_positive(params, 'interval', 60, 3600, 300):g}"]
+            return ("À réparer (continu)", argv, False, 0)
+        return ("À réparer (un passage)", argv + ["--once"], False, 0)
+
     article = _text(params, "article")
     if len(article) < 2:
         raise web.HTTPBadRequest(text="Indique un article (ex. Nintendo Switch OLED)")
@@ -429,12 +483,98 @@ async def overview(request):
     return web.json_response({
         "alerts": cached_by_mtime("alerts", [DATA_DIR / "alertes.csv"], read_alerts),
         "finds": cached_by_mtime("finds", finds_paths, read_finds),
+        "repairs": cached_by_mtime("repairs", [DATA_DIR / "reparations.jsonl"], read_repairs),
         "speed": cached_by_mtime("speed", speed_paths, read_speed),
         "jobs": [job.to_dict() for job in sorted(
             manager.jobs.values(), key=lambda j: j.started, reverse=True)],
         "base_url": base_url(),
         "now": time.time(),
     })
+
+
+def _words(value, limit=40):
+    if isinstance(value, str):
+        value = value.split(",")
+    words = []
+    for word in value or []:
+        word = " ".join(str(word).split())[:60]
+        if word and word not in words:
+            words.append(word)
+    return words[:limit]
+
+
+def _money(value, high=5000):
+    if value in (None, ""):
+        return None
+    try:
+        number = float(str(value).replace(",", "."))
+    except ValueError:
+        raise web.HTTPBadRequest(text=f"Montant invalide : {value}") from None
+    if not 0 <= number <= high:
+        raise web.HTTPBadRequest(text=f"Montant hors limites : {value}")
+    return round(number, 2)
+
+
+def clean_repair_catalog(data):
+    """Valide la liste « À réparer » envoyée par l'interface."""
+    import repair_mode as rm
+    if not isinstance(data, dict):
+        raise web.HTTPBadRequest(text="Format invalide")
+    rules = dict(rm.DEFAULT_RULES)
+    for key in rules:
+        value = _money((data.get("regles") or {}).get(key), high=10000)
+        if value is not None:
+            rules[key] = value
+    if "age_max_heures" in (data.get("regles") or {}):
+        rules["age_max_heures"] = _money(data["regles"]["age_max_heures"], high=720) or 72
+    models = []
+    for raw in (data.get("modeles") or [])[:40]:
+        if not isinstance(raw, dict):
+            continue
+        name = " ".join(str(raw.get("nom", "")).split())[:80]
+        variants = _words(raw.get("variantes"))
+        if not name or not variants:
+            raise web.HTTPBadRequest(text="Chaque modèle a besoin d'un nom et d'au moins un mot de recherche")
+        faults = []
+        for fault in (raw.get("pannes") or [])[:20]:
+            fault_name = " ".join(str((fault or {}).get("nom", "")).split())[:60]
+            words = _words((fault or {}).get("mots"))
+            if fault_name and words:
+                faults.append({"nom": fault_name, "mots": words,
+                               "composants": _words(fault.get("composants")),
+                               "piece": _money(fault.get("piece"))})
+        model = {
+            "nom": name, "actif": bool(raw.get("actif", True)),
+            "variantes": variants, "exclure": _words(raw.get("exclure")),
+            "revente_prudente": _money(raw.get("revente_prudente")),
+            "pannes": faults,
+        }
+        searches = _words(raw.get("recherches"), limit=8)
+        if searches:
+            model["recherches"] = searches
+        models.append(model)
+    return {"_aide": data.get("_aide") or rm.load_catalog().get("_aide", ""),
+            "regles": rules, "modeles": models}
+
+
+async def repair_catalog_get(_request):
+    import repair_mode as rm
+    try:
+        raw = json.loads(rm.CATALOG_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raw = {"regles": dict(rm.DEFAULT_RULES), "modeles": []}
+    return web.json_response(raw)
+
+
+async def repair_catalog_put(request):
+    import repair_mode as rm
+    try:
+        data = await request.json()
+    except ValueError:
+        raise web.HTTPBadRequest(text="JSON attendu") from None
+    catalog = clean_repair_catalog(data)
+    rm.save_catalog(catalog)
+    return web.json_response({"saved": True, "modeles": len(catalog["modeles"])})
 
 
 async def mobile_link(request):
@@ -522,6 +662,8 @@ def create_app(token=None):
     app["jobs"] = JobManager()
     app["token"] = token
     app.router.add_get("/api/mobile", mobile_link)
+    app.router.add_get("/api/repairs/catalog", repair_catalog_get)
+    app.router.add_post("/api/repairs/catalog", repair_catalog_put)
     app.router.add_get("/", page)
     app.router.add_get("/api/overview", overview)
     app.router.add_post("/api/jobs", start_job)

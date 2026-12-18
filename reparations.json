@@ -1,0 +1,488 @@
+{
+  "_aide": "Mode « À réparer ». Modifiable depuis l'onglet « À réparer » de l'interface. piece = prix de la pièce en euros (null = inconnu : l'annonce reste « À vérifier »). revente_prudente = prix de revente bas, une fois réparée. Les prix de revente viennent de produits_cibles.json (fourchette basse) : à ajuster.",
+  "regles": {
+    "achat_max": 300,
+    "marge_min": 100,
+    "livraison": 4.5,
+    "protection_fixe": 0.7,
+    "protection_pct": 0.05,
+    "autres_frais": 0
+  },
+  "modeles": [
+    {
+      "nom": "PlayStation 5 (lecteur)",
+      "actif": true,
+      "variantes": [
+        "ps5",
+        "playstation 5",
+        "play station 5"
+      ],
+      "exclure": [
+        "digital",
+        "digitale",
+        "slim",
+        "pro",
+        "manette",
+        "dualsense",
+        "jeu",
+        "jeux",
+        "game",
+        "coque",
+        "support"
+      ],
+      "revente_prudente": 340,
+      "pannes": [
+        {
+          "nom": "Lecteur de disque HS",
+          "mots": [
+            "lecteur hs",
+            "lecteur casse",
+            "lecteur ne lit pas",
+            "ne lit pas les disques",
+            "ne lit plus les disques",
+            "lecteur defectueux",
+            "lezer kapot",
+            "leest geen schijven"
+          ],
+          "piece": null,
+          "composants": [
+            "lecteur",
+            "lecteur disque",
+            "lecteur blu ray",
+            "lezer",
+            "disc drive",
+            "drive",
+            "lentille"
+          ]
+        },
+        {
+          "nom": "Port HDMI",
+          "mots": [
+            "pas d image",
+            "pas d affichage",
+            "aucun signal",
+            "no signal",
+            "geen beeld",
+            "hdmi hs",
+            "hdmi kapot"
+          ],
+          "piece": null,
+          "composants": [
+            "hdmi",
+            "hmdi",
+            "port hdmi",
+            "image",
+            "affichage",
+            "beeld"
+          ]
+        },
+        {
+          "nom": "Surchauffe / ventilateur",
+          "mots": [
+            "surchauffe",
+            "oververhit",
+            "overheat",
+            "ventilateur bruyant"
+          ],
+          "piece": null,
+          "composants": [
+            "ventilateur",
+            "ventilo",
+            "ventilator",
+            "fan"
+          ]
+        }
+      ]
+    },
+    {
+      "nom": "PlayStation 5 Digital",
+      "actif": true,
+      "variantes": [
+        "ps5 digital",
+        "playstation 5 digital",
+        "ps5 digitale",
+        "ps5 edition digitale",
+        "ps5 digital edition"
+      ],
+      "exclure": [
+        "slim",
+        "pro",
+        "manette",
+        "dualsense",
+        "jeu",
+        "jeux",
+        "game",
+        "coque",
+        "support"
+      ],
+      "revente_prudente": 280,
+      "pannes": [
+        {
+          "nom": "Port HDMI",
+          "mots": [
+            "pas d image",
+            "pas d affichage",
+            "aucun signal",
+            "no signal",
+            "geen beeld",
+            "hdmi hs",
+            "hdmi kapot"
+          ],
+          "piece": null,
+          "composants": [
+            "hdmi",
+            "hmdi",
+            "port hdmi",
+            "image",
+            "affichage",
+            "beeld"
+          ]
+        },
+        {
+          "nom": "Surchauffe / ventilateur",
+          "mots": [
+            "surchauffe",
+            "oververhit",
+            "overheat",
+            "ventilateur bruyant"
+          ],
+          "piece": null,
+          "composants": [
+            "ventilateur",
+            "ventilo",
+            "ventilator",
+            "fan"
+          ]
+        }
+      ]
+    },
+    {
+      "nom": "PlayStation 5 Slim (lecteur)",
+      "actif": true,
+      "variantes": [
+        "ps5 slim",
+        "playstation 5 slim"
+      ],
+      "exclure": [
+        "digital",
+        "digitale",
+        "pro",
+        "manette",
+        "dualsense",
+        "jeu",
+        "jeux",
+        "game",
+        "coque",
+        "support"
+      ],
+      "revente_prudente": 390,
+      "pannes": [
+        {
+          "nom": "Lecteur de disque HS",
+          "mots": [
+            "lecteur hs",
+            "lecteur casse",
+            "lecteur ne lit pas",
+            "ne lit pas les disques",
+            "ne lit plus les disques",
+            "lecteur defectueux",
+            "lezer kapot",
+            "leest geen schijven"
+          ],
+          "piece": null,
+          "composants": [
+            "lecteur",
+            "lecteur disque",
+            "lecteur blu ray",
+            "lezer",
+            "disc drive",
+            "drive",
+            "lentille"
+          ]
+        },
+        {
+          "nom": "Port HDMI",
+          "mots": [
+            "pas d image",
+            "pas d affichage",
+            "aucun signal",
+            "no signal",
+            "geen beeld",
+            "hdmi hs",
+            "hdmi kapot"
+          ],
+          "piece": null,
+          "composants": [
+            "hdmi",
+            "hmdi",
+            "port hdmi",
+            "image",
+            "affichage",
+            "beeld"
+          ]
+        }
+      ]
+    },
+    {
+      "nom": "Xbox Series X",
+      "actif": true,
+      "variantes": [
+        "xbox series x",
+        "series x"
+      ],
+      "exclure": [
+        "series s",
+        "manette",
+        "controller",
+        "jeu",
+        "jeux",
+        "game",
+        "carte",
+        "disque dur"
+      ],
+      "revente_prudente": 300,
+      "pannes": [
+        {
+          "nom": "Lecteur de disque HS",
+          "mots": [
+            "lecteur hs",
+            "lecteur casse",
+            "lecteur ne lit pas",
+            "ne lit pas les disques",
+            "ne lit plus les disques",
+            "lecteur defectueux",
+            "lezer kapot",
+            "leest geen schijven"
+          ],
+          "piece": null,
+          "composants": [
+            "lecteur",
+            "lecteur disque",
+            "lecteur blu ray",
+            "lezer",
+            "disc drive",
+            "drive",
+            "lentille"
+          ]
+        },
+        {
+          "nom": "Port HDMI",
+          "mots": [
+            "pas d image",
+            "pas d affichage",
+            "aucun signal",
+            "no signal",
+            "geen beeld",
+            "hdmi hs",
+            "hdmi kapot"
+          ],
+          "piece": null,
+          "composants": [
+            "hdmi",
+            "hmdi",
+            "port hdmi",
+            "image",
+            "affichage",
+            "beeld"
+          ]
+        }
+      ]
+    },
+    {
+      "nom": "Xbox Series S",
+      "actif": true,
+      "variantes": [
+        "xbox series s",
+        "series s"
+      ],
+      "exclure": [
+        "series x",
+        "manette",
+        "controller",
+        "jeu",
+        "jeux",
+        "game",
+        "carte",
+        "disque dur"
+      ],
+      "revente_prudente": 160,
+      "pannes": [
+        {
+          "nom": "Port HDMI",
+          "mots": [
+            "pas d image",
+            "pas d affichage",
+            "aucun signal",
+            "no signal",
+            "geen beeld",
+            "hdmi hs",
+            "hdmi kapot"
+          ],
+          "piece": null,
+          "composants": [
+            "hdmi",
+            "hmdi",
+            "port hdmi",
+            "image",
+            "affichage",
+            "beeld"
+          ]
+        }
+      ]
+    },
+    {
+      "nom": "Nintendo Switch OLED",
+      "actif": true,
+      "variantes": [
+        "switch oled",
+        "oled switch",
+        "nintendo switch oled"
+      ],
+      "exclure": [
+        "lite",
+        "coque",
+        "housse",
+        "etui",
+        "boite vide",
+        "dock seul",
+        "jeu seul"
+      ],
+      "revente_prudente": 155,
+      "pannes": [
+        {
+          "nom": "Écran cassé",
+          "mots": [
+            "ecran casse",
+            "ecran cassee",
+            "ecran fissure",
+            "ecran brise",
+            "vitre cassee",
+            "dalle cassee",
+            "scherm kapot",
+            "gebroken scherm",
+            "barst in scherm",
+            "broken screen"
+          ],
+          "piece": null,
+          "composants": [
+            "ecran",
+            "dalle",
+            "vitre",
+            "scherm",
+            "display",
+            "screen"
+          ]
+        },
+        {
+          "nom": "Joy-Con drift",
+          "mots": [
+            "drift",
+            "stick drift",
+            "joycon drift",
+            "joy con drift"
+          ],
+          "piece": null,
+          "composants": [
+            "joycon",
+            "joy con",
+            "joy cons",
+            "joycons",
+            "stick",
+            "joystick"
+          ]
+        },
+        {
+          "nom": "Port de charge USB-C",
+          "mots": [
+            "ne charge pas",
+            "ne charge plus",
+            "laadt niet op",
+            "laadt niet meer op"
+          ],
+          "piece": null,
+          "composants": [
+            "charge",
+            "chargement",
+            "usb",
+            "usb c",
+            "port usb",
+            "opladen",
+            "laadpoort"
+          ]
+        },
+        {
+          "nom": "Lecteur de cartouche",
+          "mots": [
+            "lit pas les jeux",
+            "lit plus les jeux",
+            "ne lit pas les cartouches"
+          ],
+          "piece": null,
+          "composants": [
+            "cartouche",
+            "lecteur de cartouche",
+            "cartridge",
+            "game card"
+          ]
+        }
+      ]
+    },
+    {
+      "nom": "New Nintendo 3DS XL",
+      "actif": true,
+      "variantes": [
+        "new 3ds xl",
+        "new nintendo 3ds xl",
+        "new 3ds ll"
+      ],
+      "exclure": [
+        "coque",
+        "housse",
+        "etui",
+        "stylet",
+        "jeu seul"
+      ],
+      "revente_prudente": 240,
+      "pannes": [
+        {
+          "nom": "Écran cassé",
+          "mots": [
+            "ecran casse",
+            "ecran cassee",
+            "ecran fissure",
+            "ecran brise",
+            "vitre cassee",
+            "dalle cassee",
+            "scherm kapot",
+            "gebroken scherm",
+            "barst in scherm",
+            "broken screen"
+          ],
+          "piece": null,
+          "composants": [
+            "ecran",
+            "dalle",
+            "vitre",
+            "scherm",
+            "display",
+            "screen"
+          ]
+        },
+        {
+          "nom": "Charnière cassée",
+          "mots": [
+            "charniere cassee",
+            "scharnier kapot",
+            "scharnier gebroken"
+          ],
+          "piece": null,
+          "composants": [
+            "charniere",
+            "scharnier",
+            "hinge"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -148,6 +148,24 @@
   /* champs ≥ 16 px : Safari ne zoome plus quand on touche un champ */
   @media (pointer: coarse) { input, select { font-size: 16px; } }
 
+  .ceiling { display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+    background: var(--panel-2); border-radius: 8px; padding: 7px 10px; }
+  .ceiling b { font-size: 17px; }
+  .ceiling.ok b { color: var(--accent); }
+  .ceiling.over b { color: var(--warn); }
+  .breakdown { font-size: 11px; color: var(--muted); }
+  .badge.r-AFFAIRE { background: var(--accent); color: var(--accent-ink); }
+  .badge.r-A_NEGOCIER { background: var(--hot); color: #2b0e00; }
+  .badge.r-A_VERIFIER { background: var(--warn); color: #2b1d00; }
+  .model { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+  .model summary { cursor: pointer; font-weight: 600; display: flex; gap: 10px; align-items: center; }
+  .model summary .muted { font-weight: 400; font-size: 12px; }
+  .model .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+  .model label.f, #rc-rules label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  .fault { display: grid; grid-template-columns: 1.1fr 2fr 90px 32px; gap: 6px; margin-bottom: 6px; }
+  @media (max-width: 900px) { .model .grid2 { grid-template-columns: 1fr; }
+    .fault { grid-template-columns: 1fr 90px 32px; } .fault .kw { grid-column: 1 / -1; grid-row: 2; } }
+
   .toast {
     position: fixed; bottom: 20px; right: 20px; background: var(--panel-2); border: 1px solid var(--line);
     padding: 10px 14px; border-radius: 10px; opacity: 0; transform: translateY(10px); transition: .2s; pointer-events: none;
@@ -160,6 +178,7 @@
   <div class="brand">MBK <b>Scanner</b></div>
   <nav>
     <button data-tab="feed" class="on">Flux live</button>
+    <button data-tab="repair">À réparer</button>
     <button data-tab="scalp">Scalper un article</button>
     <button data-tab="speed">Vitesse de vente</button>
     <button data-tab="engine">Moteur</button>
@@ -181,6 +200,7 @@
         <option value="">Toutes les sources</option>
         <option value="scanner">Scanner général</option>
         <option value="scalp">Scalp d'articles</option>
+        <option value="repair">À réparer</option>
       </select>
       <select id="f-sort">
         <option value="rank">Meilleures d'abord</option>
@@ -192,6 +212,47 @@
       <label class="chk"><input type="checkbox" id="f-sound" checked> Son</label>
     </div>
     <div class="grid" id="cards"></div>
+  </section>
+
+  <!-- ======================= À RÉPARER ======================= -->
+  <section id="repair">
+    <div class="panel" style="margin-bottom:16px">
+      <div class="toolbar" style="justify-content:space-between;margin:0">
+        <div>
+          <h2 style="margin:0 0 4px">Consoles à réparer</h2>
+          <div class="hint" id="repair-rules"></div>
+        </div>
+        <div class="toolbar" style="margin:0">
+          <button class="btn primary" id="repair-loop">Surveiller en continu</button>
+          <button class="btn" id="repair-once">Un passage</button>
+        </div>
+      </div>
+      <div class="toolbar" style="margin:12px 0 0">
+        <select id="r-status">
+          <option value="">Tous les statuts</option>
+          <option value="AFFAIRE">Affaires</option>
+          <option value="A_NEGOCIER">À négocier</option>
+          <option value="A_VERIFIER">À vérifier</option>
+        </select>
+      </div>
+    </div>
+    <div class="grid" id="repair-cards"></div>
+
+    <div class="panel" style="margin-top:20px">
+      <div class="toolbar" style="justify-content:space-between;margin:0 0 10px">
+        <h2 style="margin:0">Mes modèles réparables</h2>
+        <div class="toolbar" style="margin:0">
+          <button class="btn small" id="rc-add">+ Modèle</button>
+          <button class="btn small primary" id="rc-save">Enregistrer</button>
+        </div>
+      </div>
+      <p class="hint" style="margin-top:0">
+        Sans <b>prix de pièce</b> ou <b>prix de revente</b>, une annonce reste « À vérifier » : jamais une affaire.
+        Mots séparés par des virgules ; mets-y les mots FR et NL que les vendeurs utilisent.
+      </p>
+      <div class="row-rules toolbar" id="rc-rules"></div>
+      <div id="rc-models"></div>
+    </div>
   </section>
 
   <!-- ======================= SCALP ======================= -->
@@ -244,19 +305,20 @@
   <section id="speed">
     <div class="two">
       <div class="panel">
-        <h2>Ventes repérées</h2>
-        <p class="hint" style="margin-top:0">Annonces disparues du catalogue : vendues, réservées ou retirées.
-          Les éclairs sont celles parties en moins de 30 min.</p>
+        <h2>Annonces disparues</h2>
+        <p class="hint" style="margin-top:0">Disparaître d'une recherche ne prouve pas une vente : chaque
+          annonce reste « statut inconnu » jusqu'à ce que sa page soit vérifiée (vendue, réservée,
+          retirée ou toujours en ligne). Seules les ventes confirmées comptent.</p>
         <div id="events"></div>
       </div>
       <div class="panel">
-        <h2>Produits qui partent le plus vite</h2>
+        <h2>Vitesse de vente (ventes confirmées)</h2>
         <table>
-          <thead><tr><th>Produit</th><th>Part en &lt; 30 min</th><th></th><th>Prix éclair</th><th>Durée médiane</th><th>Annonces</th></tr></thead>
+          <thead><tr><th>Produit</th><th>Vendues &lt; 30 min</th><th></th><th>Prix éclair</th><th>Vendues</th><th>Inconnues</th></tr></thead>
           <tbody id="speed-rows"></tbody>
         </table>
-        <p class="hint">Le scanner classe en premier les affaires sur ces produits. Les chiffres se
-          fiabilisent avec le temps : il faut au moins 3 annonces observées.</p>
+        <p class="hint">« Vendues &lt; 30 min » ne compte que des ventes vérifiées sur la page de l'annonce.
+          Il faut au moins 3 annonces suivies pour que le scanner en tienne compte.</p>
       </div>
     </div>
   </section>
@@ -368,15 +430,34 @@ function rank(a) {
     + (a.zone === "SUPER_JACKPOT" ? 75 : a.zone === "JACKPOT" ? 35 : 0);
 }
 
+function ceilingBox(a) {
+  if (a.max_offer === null || a.max_offer === undefined || a.max_offer === "") return null;
+  const max = Number(a.max_offer), ok = (a.price || 0) <= max;
+  const parts = [`revente ${eur(a.resale, 0)}`];
+  if (a.parts) parts.push(`pièces ${eur(a.parts, 0)}`);
+  if (a.fees) parts.push(`frais ${eur(a.fees, 0)}`);
+  parts.push(a.source === "repair" ? "marge 100 €" : "marge visée");
+  return el("div", {},
+    el("div", {class: "ceiling " + (ok ? "ok" : "over")},
+      el("span", {class: "muted"}, ok ? "Max à proposer" : "Trop cher · propose au max"),
+      el("b", {}, eur(max, 0))),
+    el("div", {class: "breakdown"}, parts.join(" − ")));
+}
+
 function offerText(a) {
-  const offer = Math.max(1, Math.floor((a.price || 0) * 0.9));
+  // Jamais au-dessus du prix plafond : sinon la marge n'y est plus.
+  const target = Math.floor((a.price || 0) * 0.9);
+  const ceiling = a.max_offer !== null && a.max_offer !== undefined && a.max_offer !== "" ? Number(a.max_offer) : Infinity;
+  const offer = Math.max(1, Math.min(target, ceiling));
   return `Bonjour ! Votre annonce m'intéresse, je peux la prendre tout de suite à ${offer} € si ça vous convient. Merci !`;
 }
 
 function card(a, isNew) {
   const img = safeUrl(a.image);
   const url = safeUrl(a.url);
+  const repairLabel = {AFFAIRE: "Affaire à réparer", A_NEGOCIER: "À négocier", A_VERIFIER: "À vérifier"};
   const badges = el("div", {class: "badges"},
+    a.repair_status ? el("span", {class: "badge r-" + a.repair_status}, repairLabel[a.repair_status] || a.repair_status) : null,
     a.score ? el("span", {class: "badge score"}, `${a.score}/10`) : null,
     isFast(a) ? el("span", {class: "badge fast"}, `⚡ ${pct(a.fast_rate)} partent < 30 min`) : null,
     a.zone === "SUPER_JACKPOT" || a.zone === "JACKPOT" ? el("span", {class: "badge jack"}, a.zone.replace("_", " ")) : null,
@@ -401,6 +482,7 @@ function card(a, isNew) {
         a.cost ? el("span", {class: "muted"}, `total ${eur(a.cost)}`) : null,
         a.margin ? el("span", {class: "margin"}, `+${eur(a.margin, 0)}`) : null,
       ),
+      ceilingBox(a),
       el("div", {class: "meta"},
         a.resale ? el("span", {}, `revente ~${eur(a.resale, 0)}`) : null,
         a.fast_price ? el("span", {}, `part vite à ~${eur(a.fast_price, 0)}`) : null,
@@ -422,8 +504,93 @@ function card(a, isNew) {
 
 function allDeals() {
   if (!state.data) return [];
-  return [...state.data.alerts, ...state.data.finds];
+  return [...state.data.alerts, ...state.data.finds,
+          ...(state.data.repairs || []).filter(r => r.repair_status !== "A_VERIFIER")];
 }
+
+// ---------------------------------------------------------------- à réparer
+function renderRepairs() {
+  const filter = $("#r-status").value;
+  const rows = (state.data.repairs || []).filter(r => !filter || r.repair_status === filter);
+  const order = {AFFAIRE: 0, A_NEGOCIER: 1, A_VERIFIER: 2};
+  rows.sort((x, y) => (order[x.repair_status] ?? 3) - (order[y.repair_status] ?? 3) || (y.time || "").localeCompare(x.time || ""));
+  $("#repair-cards").replaceChildren(...(rows.length ? rows.slice(0, 120).map(r => card(r, false))
+    : [el("div", {class: "empty", style: "grid-column:1/-1"}, "Aucune console à réparer trouvée pour l'instant. Lance « Surveiller en continu ».")]));
+}
+$("#r-status").addEventListener("input", () => state.data && renderRepairs());
+$("#repair-loop").onclick = () => startJob({kind: "repair", loop: true, interval: 300});
+$("#repair-once").onclick = () => startJob({kind: "repair"});
+
+const rc = {data: null};
+function csv(list) { return (list || []).join(", "); }
+function field(label, input) { return el("label", {class: "f"}, label, input); }
+function numInput(value, attrs = {}) { return el("input", {type: "number", min: 0, step: "1", value: value ?? "", ...attrs}); }
+
+function renderCatalog() {
+  const data = rc.data, rules = data.regles || {};
+  $("#repair-rules").textContent = `Achat ≤ ${rules.achat_max} € · marge ≥ ${rules.marge_min} € après pièces, livraison et protection`;
+  $("#rc-rules").replaceChildren(
+    field("Achat max (€)", numInput(rules.achat_max, {"data-rule": "achat_max"})),
+    field("Marge min (€)", numInput(rules.marge_min, {"data-rule": "marge_min"})),
+    field("Autres frais (€)", numInput(rules.autres_frais, {"data-rule": "autres_frais"})),
+    field("Annonces de moins de (h)", numInput(rules.age_max_heures ?? 72, {"data-rule": "age_max_heures"})),
+  );
+  $("#rc-models").replaceChildren(...data.modeles.map((m, i) => {
+    const missing = (m.revente_prudente == null ? 1 : 0) + (m.pannes || []).filter(p => p.piece == null).length;
+    const faults = el("div", {},
+      ...(m.pannes || []).map((p, j) => el("div", {class: "fault"},
+        el("input", {value: p.nom, placeholder: "Panne", "data-f": "nom", "data-m": i, "data-p": j}),
+        el("input", {class: "kw", value: csv(p.mots), placeholder: "mots-clés FR/NL", "data-f": "mots", "data-m": i, "data-p": j}),
+        el("input", {type: "number", min: 0, value: p.piece ?? "", placeholder: "pièce €", "data-f": "piece", "data-m": i, "data-p": j}),
+        el("button", {class: "btn small danger", title: "Supprimer la panne", onclick: () => { syncCatalog(); m.pannes.splice(j, 1); renderCatalog(); }}, "×"))),
+      el("button", {class: "btn small", onclick: () => { syncCatalog(); (m.pannes = m.pannes || []).push({nom: "", mots: [], piece: null}); renderCatalog(); }}, "+ Panne"));
+    return el("details", {class: "model", open: m._open || undefined, ontoggle: e => { m._open = e.target.open; }},
+      el("summary", {},
+        el("input", {type: "checkbox", checked: m.actif !== false, "data-m": i, "data-k": "actif", onclick: e => e.stopPropagation()}),
+        m.nom || "Nouveau modèle",
+        el("span", {class: "muted"}, missing ? `${missing} prix manquant(s)` : "complet")),
+      el("div", {class: "grid2"},
+        field("Nom", el("input", {value: m.nom, "data-m": i, "data-k": "nom"})),
+        field("Revente prudente une fois réparée (€)", numInput(m.revente_prudente, {"data-m": i, "data-k": "revente_prudente"})),
+        field("Mots pour reconnaître le modèle", el("input", {value: csv(m.variantes), "data-m": i, "data-k": "variantes"})),
+        field("Mots à exclure", el("input", {value: csv(m.exclure), "data-m": i, "data-k": "exclure"}))),
+      el("div", {class: "hint", style: "margin-bottom:6px"}, "Pannes : nom · mots-clés · prix de la pièce"),
+      faults,
+      el("div", {style: "text-align:right;margin-top:8px"},
+        el("button", {class: "btn small danger", onclick: () => { if (confirm(`Supprimer « ${m.nom} » ?`)) { syncCatalog(); data.modeles.splice(i, 1); renderCatalog(); } }}, "Supprimer ce modèle")));
+  }));
+}
+
+function syncCatalog() {
+  const data = rc.data;
+  document.querySelectorAll("#rc-rules [data-rule]").forEach(inp => { data.regles[inp.dataset.rule] = inp.value === "" ? null : Number(inp.value); });
+  document.querySelectorAll("#rc-models [data-k]").forEach(inp => {
+    const m = data.modeles[inp.dataset.m], k = inp.dataset.k;
+    if (k === "actif") m.actif = inp.checked;
+    else if (k === "variantes" || k === "exclure") m[k] = inp.value.split(",").map(s => s.trim()).filter(Boolean);
+    else if (k === "revente_prudente") m[k] = inp.value === "" ? null : Number(inp.value);
+    else m[k] = inp.value;
+  });
+  document.querySelectorAll("#rc-models [data-f]").forEach(inp => {
+    const p = data.modeles[inp.dataset.m].pannes[inp.dataset.p], f = inp.dataset.f;
+    if (f === "mots") p.mots = inp.value.split(",").map(s => s.trim()).filter(Boolean);
+    else if (f === "piece") p.piece = inp.value === "" ? null : Number(inp.value);
+    else p.nom = inp.value;
+  });
+}
+
+async function loadCatalog() {
+  try { rc.data = await api("/api/repairs/catalog"); rc.data.modeles = rc.data.modeles || []; renderCatalog(); }
+  catch (e) { toast(e.message); }
+}
+$("#rc-add").onclick = () => { syncCatalog(); rc.data.modeles.push({nom: "", actif: true, variantes: [], exclure: [], revente_prudente: null, pannes: [], _open: true}); renderCatalog(); };
+$("#rc-save").onclick = async () => {
+  syncCatalog();
+  const clean = JSON.parse(JSON.stringify(rc.data, (k, v) => k === "_open" ? undefined : v));
+  try { const r = await api("/api/repairs/catalog", clean); toast(`Enregistré : ${r.modeles} modèle(s)`); loadCatalog(); }
+  catch (e) { toast(e.message); }
+};
+loadCatalog();
 
 function renderFeed(newIds = new Set()) {
   const q = $("#f-q").value.trim().toLowerCase();
@@ -460,17 +627,23 @@ function renderSpeed() {
   const s = state.data.speed;
   $("#speed-rows").replaceChildren(...(s.products.length ? s.products.map(p => el("tr", {},
     el("td", {}, p.product),
-    el("td", {}, pct(p.raw_fast_rate)),
-    el("td", {}, el("div", {class: "bar"}, el("i", {style: `width:${Math.round(p.fast_rate * 100)}%`}))),
+    el("td", {}, p.samples ? `${p.fast}/${p.samples}` : "–"),
+    el("td", {}, el("div", {class: "bar"}, el("i", {style: `width:${Math.round(p.raw_fast_rate * 100)}%`}))),
     el("td", {}, p.fast_price ? eur(p.fast_price, 0) : "–"),
-    el("td", {}, p.median_minutes !== null ? `${Math.round(p.median_minutes)} min` : "–"),
-    el("td", {}, p.samples),
+    el("td", {}, p.sold ?? 0),
+    el("td", {}, p.unknown ?? 0),
   )) : [el("tr", {}, el("td", {colspan: 6, class: "muted"}, "Pas encore de données : elles arrivent après quelques passages du scanner ou d'un scalp."))]));
-  $("#events").replaceChildren(...(s.events.length ? s.events.slice(0, 25).map(e => el("div", {class: "meta", style: "padding:7px 0;border-bottom:1px solid var(--line)"},
-    el("span", {style: `color:${e.fast ? "var(--hot)" : "var(--muted)"};font-weight:700;min-width:92px`}, e.fast ? `⚡ ${Math.round(e.minutes)} min` : `${Math.round(e.minutes)} min`),
-    el("span", {style: "color:var(--text);flex:1"}, e.title || e.product),
-    el("span", {}, e.price ? eur(e.price, 0) : ""),
-  )) : [el("div", {class: "muted"}, "Aucune vente repérée pour l'instant.")]));
+  const statusLabel = {vendue: ["Vendue", "var(--accent)"], reservee: ["Réservée", "var(--warn)"],
+    retiree: ["Retirée", "var(--muted)"], en_ligne: ["Toujours en ligne", "var(--muted)"],
+    inconnue: ["Statut inconnu", "var(--muted)"]};
+  $("#events").replaceChildren(...(s.events.length ? s.events.slice(0, 25).map(e => {
+    const [label, color] = statusLabel[e.status] || statusLabel.inconnue;
+    return el("div", {class: "meta", style: "padding:7px 0;border-bottom:1px solid var(--line)"},
+      el("span", {style: `color:${e.fast ? "var(--hot)" : color};font-weight:700;min-width:120px`},
+        e.fast ? `⚡ Vendue < 30 min` : label),
+      el("span", {style: "color:var(--text);flex:1"}, e.title || e.product),
+      el("span", {}, e.price ? eur(e.price, 0) : ""));
+  }) : [el("div", {class: "muted"}, "Aucune disparition repérée pour l'instant.")]));
 }
 
 // ---------------------------------------------------------------- moteur
@@ -584,9 +757,11 @@ function renderCheapest(result) {
 async function refresh() {
   try {
     const data = await api("/api/overview");
-    const keys = new Set([...data.alerts, ...data.finds].map(a => a.source + a.id));
+    const notifiable = [...data.alerts, ...data.finds,
+                        ...(data.repairs || []).filter(r => r.repair_status === "AFFAIRE")];
+    const keys = new Set(notifiable.map(a => a.source + a.id));
     let fresh = [];
-    if (state.known) fresh = [...data.alerts, ...data.finds].filter(a => !state.known.has(a.source + a.id));
+    if (state.known) fresh = notifiable.filter(a => !state.known.has(a.source + a.id));
     state.known = keys; state.data = data;
     const dayAgo = Date.now() - 86400000;
     const recent = allDeals().filter(a => Date.parse(a.time) >= dayAgo);
@@ -595,7 +770,7 @@ async function refresh() {
     $("#k-margin").textContent = margins.length ? eur(margins.reduce((s, m) => s + m, 0) / margins.length, 0) : "–";
     $("#k-fast").textContent = data.speed.fast_24h;
     renderFeed(new Set(fresh.map(a => a.source + a.id)));
-    renderSpeed(); renderJobs();
+    renderSpeed(); renderJobs(); renderRepairs();
     notifyNew(fresh);
   } catch (_) {}
 }

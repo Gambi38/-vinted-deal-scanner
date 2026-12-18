@@ -1,20 +1,22 @@
-"""Vitesse de vente : quels produits partent en moins de 30 minutes ?
+"""Vitesse de vente — uniquement sur ventes CONFIRMÉES.
 
-Vinted ne publie pas l'historique des ventes, mais le catalogue « plus récent
-d'abord » le trahit : si une annonce disparaît alors qu'une annonce PLUS
-ANCIENNE qu'elle est toujours affichée, elle n'a pas été poussée vers la page
-suivante, elle a été retirée du catalogue (vendue, réservée ou supprimée).
+Une annonce peut disparaître d'une recherche « plus récent d'abord » sans être
+vendue : vérifié le 18/12/2026, les 8 « disparitions » relevées par le bot
+étaient toujours en vente. Une disparition n'est donc qu'un signal : l'annonce
+passe en « statut inconnu » jusqu'à ce que sa page soit lue (item_status.py) :
 
-Le module compare chaque lecture d'une recherche à la précédente, estime la
-durée de vie des annonces disparues et calcule, par produit :
+* vendue    -> compte comme vente ; « éclair » si partie en moins de
+               ``fast_minutes`` après sa publication (estimée) ;
+* réservée, retirée -> notées, mais jamais comptées comme ventes ;
+* en ligne  -> fausse alerte, l'annonce redevient suivie normalement.
 
-* ``fast_rate``  : part des annonces vendues en moins de ``fast_minutes`` ;
-* ``fast_price`` : prix médian de ces ventes éclair (le prix qui part vite) ;
-* ``median_minutes`` : durée de vie médiane des annonces disparues.
+Une annonce encore en ligne après ``fast_minutes`` compte comme « lente ».
+Par produit :
 
-Une annonce encore en ligne après ``fast_minutes`` compte comme « lente » :
-le taux reflète donc toutes les annonces vues, pas seulement les vendues.
-Tout est pur et testable sans réseau ; l'état tient dans un petit JSON.
+* ``fast_rate``  : part des annonces suivies vendues en moins de 30 min
+                   (lissée tant qu'il y a peu de données) ;
+* ``fast_price`` : prix médian de ces ventes éclair ;
+* ``sold`` / ``reserved`` / ``removed`` / ``unknown`` : compteurs bruts.
 """
 from __future__ import annotations
 
@@ -23,13 +25,23 @@ import statistics
 import time
 from pathlib import Path
 
-SCHEMA = 1
-PRIOR_RATE = 0.15        # taux supposé tant qu'on a peu d'observations
-PRIOR_WEIGHT = 4         # poids de cette hypothèse (en nombre d'annonces)
+from item_status import ONLINE, REMOVED, RESERVED, SOLD
+
+SCHEMA = 2               # v1 comptait les disparitions comme ventes : abandonné
+PRIOR_RATE = 0.15
+PRIOR_WEIGHT = 4
 MAX_EVENTS = 400
 QUERY_RETENTION_SECONDS = 2 * 86400
 
-ALIVE, FAST, SLOW, GONE = "alive", "fast", "slow", "gone"
+# Statuts internes d'une annonce suivie.
+ALIVE = "alive"            # en ligne, moins de 30 min
+SLOW = "slow"              # toujours en ligne après 30 min
+VANISHED = "vanished"      # disparue d'une recherche, statut inconnu
+FAST = "fast"              # vente confirmée en moins de 30 min
+SOLD_LATE = "sold"         # vente confirmée, délai > 30 min ou inconnu
+RESERVED_S = "reserved"
+REMOVED_S = "removed"
+UNKNOWN_EVENT = "inconnue"
 
 
 def _num(value):
@@ -102,7 +114,8 @@ class SalesVelocity:
     # --------------------------------------------------------- observation
     def observe(self, query_key, rows, now=None):
         """Enregistre une lecture « plus récent d'abord » et renvoie les
-        annonces détectées comme disparues depuis la lecture précédente.
+        annonces qui en ont disparu depuis la lecture précédente (statut
+        inconnu : à confirmer avec ``confirm``).
 
         ``rows`` : dicts ``id``, ``price``, ``title`` et, si connu,
         ``created`` (epoch secondes), dans l'ordre affiché par Vinted.
@@ -134,6 +147,11 @@ class SalesVelocity:
                 item["price"] = price
             if row.get("title"):
                 item["title"] = str(row["title"])[:120]
+            if item["status"] == VANISHED:
+                # Revue dans une recherche : la disparition était fausse.
+                self._set_event_status(item_id, ONLINE, now)
+                item["status"] = ALIVE
+                item.pop("gone_at", None)
             if (item["status"] == ALIVE
                     and now - self._birth(item) > self.fast_seconds):
                 item["status"] = SLOW          # toujours là après 30 min
@@ -157,27 +175,65 @@ class SalesVelocity:
 
     def _vanish(self, item_id, now):
         item = self.items.get(item_id)
-        if item is None or item.get("status") in (FAST, GONE):
+        if item is None or item.get("status") not in (ALIVE, SLOW):
             return None
-        birth = self._birth(item)
-        lower = max(0.0, float(item.get("last", now)) - birth)
-        upper = max(0.0, now - birth)
-        if upper <= self.fast_seconds and not item.get("birth_unknown"):
-            item["status"] = FAST
-        elif lower > self.fast_seconds:
-            item["status"] = SLOW
-        else:
-            item["status"] = GONE              # fenêtre trop large pour trancher
+        item["was_slow"] = item["status"] == SLOW
+        item["status"] = VANISHED
         item["gone_at"] = now
         event = {
             "id": item_id, "at": now, "product": item.get("product", ""),
             "price": item.get("price"), "title": item.get("title", ""),
-            "minutes": round((lower + upper) / 2 / 60, 1),
-            "fast": item["status"] == FAST,
+            "minutes": round(max(0.0, now - self._birth(item)) / 60, 1),
+            "status": UNKNOWN_EVENT, "fast": False,
         }
         self.events.append(event)
         return event
 
+    def _set_event_status(self, item_id, status, now, fast=False):
+        for event in reversed(self.events):
+            if event["id"] == str(item_id):
+                event["status"] = status
+                event["fast"] = fast
+                event["checked_at"] = now
+                return
+
+    # --------------------------------------------------------- confirmation
+    def pending_checks(self, limit=6):
+        """Annonces disparues à vérifier, produits reconnus d'abord, puis les
+        plus récentes (ce sont elles qui peuvent être des ventes éclair)."""
+        pending = [
+            (item_id, item) for item_id, item in self.items.items()
+            if item.get("status") == VANISHED
+        ]
+        pending.sort(key=lambda pair: (
+            not pair[1].get("product"), -float(pair[1].get("gone_at", 0)),
+        ))
+        return [item_id for item_id, _ in pending[:max(0, int(limit))]]
+
+    def confirm(self, item_id, status, now=None):
+        """Applique le statut lu sur la page de l'annonce (item_status.py)."""
+        item = self.items.get(str(item_id))
+        if item is None or status is None:
+            return None
+        now = float(now if now is not None else time.time())
+        if status == ONLINE:
+            item["status"] = SLOW if item.get("was_slow") else ALIVE
+            item.pop("gone_at", None)
+            self._set_event_status(item_id, ONLINE, now)
+            return ONLINE
+        if status == SOLD:
+            # La vente a eu lieu au plus tard quand l'annonce a disparu.
+            sold_by = float(item.get("gone_at", now))
+            fast = (not item.get("birth_unknown") and not item.get("was_slow")
+                    and sold_by - self._birth(item) <= self.fast_seconds)
+            item["status"] = FAST if fast else SOLD_LATE
+            self._set_event_status(item_id, SOLD, now, fast=fast)
+            return SOLD
+        item["status"] = RESERVED_S if status == RESERVED else REMOVED_S
+        self._set_event_status(item_id, status, now)
+        return status
+
+    # ------------------------------------------------------------ étiquettes
     def needs_product(self, item_id):
         """Vrai si l'annonce est suivie mais pas encore rattachée à un produit."""
         item = self.items.get(str(item_id))
@@ -205,33 +261,37 @@ class SalesVelocity:
 
     # ---------------------------------------------------------- statistiques
     def product_stats(self, product):
-        fast_prices, lifetimes = [], []
-        fast = slow = 0
+        counts = {FAST: 0, SOLD_LATE: 0, SLOW: 0, RESERVED_S: 0, REMOVED_S: 0, VANISHED: 0}
+        fast_prices, sold_minutes = [], []
+        if not self._by_product.get(product):
+            return None
         for item_id in self._by_product.get(product, ()):
             item = self.items.get(item_id)
             if item is None or item.get("product") != product:
                 continue
             status = item.get("status")
-            if status == FAST:
-                fast += 1
-                if item.get("price"):
-                    fast_prices.append(float(item["price"]))
-            elif status == SLOW:
-                slow += 1
-            if "gone_at" in item:
-                lifetimes.append((float(item["gone_at"]) - self._birth(item)) / 60)
-        samples = fast + slow
-        if not samples:
-            return None
+            if status in counts:
+                counts[status] += 1
+            if status == FAST and item.get("price"):
+                fast_prices.append(float(item["price"]))
+            if status in (FAST, SOLD_LATE) and not item.get("birth_unknown"):
+                sold_minutes.append((float(item["gone_at"]) - self._birth(item)) / 60)
+        fast = counts[FAST]
+        # Échantillon : annonces dont on SAIT si elles sont parties en 30 min.
+        samples = fast + counts[SLOW] + counts[SOLD_LATE]
         return {
             "product": product,
             "samples": samples,
             "fast": fast,
+            "sold": fast + counts[SOLD_LATE],
+            "reserved": counts[RESERVED_S],
+            "removed": counts[REMOVED_S],
+            "unknown": counts[VANISHED],
             "fast_rate": round(
                 (fast + PRIOR_RATE * PRIOR_WEIGHT) / (samples + PRIOR_WEIGHT), 3),
-            "raw_fast_rate": round(fast / samples, 3),
+            "raw_fast_rate": round(fast / samples, 3) if samples else 0.0,
             "fast_price": round(statistics.median(fast_prices), 2) if fast_prices else None,
-            "median_minutes": round(statistics.median(lifetimes), 1) if lifetimes else None,
+            "median_minutes": round(statistics.median(sold_minutes), 1) if sold_minutes else None,
         }
 
     def summary(self, limit=30, min_samples=1):
@@ -246,10 +306,10 @@ class SalesVelocity:
 
 
 def describe_speed(stats, fast_minutes=30):
-    """Phrase courte pour les alertes : « 4/5 vendus en < 30 min »."""
+    """Phrase courte pour les alertes, sur ventes confirmées uniquement."""
     if not stats or stats.get("samples", 0) < 2:
         return ""
-    text = f"{stats['fast']}/{stats['samples']} partis en < {fast_minutes:g} min"
+    text = f"{stats['fast']}/{stats['samples']} vendus en < {fast_minutes:g} min (confirmé)"
     if stats.get("fast_price"):
-        text += f" (vers {stats['fast_price']:.0f} €)"
+        text += f", vers {stats['fast_price']:.0f} €"
     return text

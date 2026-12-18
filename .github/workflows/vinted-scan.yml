@@ -82,7 +82,7 @@ jobs:
 
       - name: Verifier le bot
         run: |
-          python -m py_compile web_catalog.py seller_rating.py vinted_api_light.py product_classifier.py photo_condition.py scanner_runtime.py search_cache.py sold_listings.py monitoring.py pricecharting_catalog.py universal_catalog.py velocity.py id_clock.py
+          python -m py_compile web_catalog.py seller_rating.py vinted_api_light.py product_classifier.py photo_condition.py scanner_runtime.py search_cache.py sold_listings.py monitoring.py pricecharting_catalog.py universal_catalog.py velocity.py id_clock.py item_status.py repair_mode.py
           python -m unittest discover -v -p 'test_*.py'
           python -m json.tool config.json > /dev/null
           python -m json.tool blacklist.json > /dev/null
