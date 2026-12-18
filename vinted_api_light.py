@@ -492,6 +492,9 @@ def convert_target_product(entry):
         "must_contain": list(entry.get("must", [])),
         "any_contain": list(entry.get("any", [])),
         "platform_any": list(entry.get("platform", [])),
+        # Jeux ressortis sur plusieurs consoles (Skyward Sword Wii/Switch) :
+        # sans plateforme dans le titre, impossible de savoir laquelle.
+        "platform_required": bool(entry.get("platform_required", False)),
         "title_prefix_any": list(entry.get("title_prefix", [])),
         "exclude": exclusions,
         "resale_low": float(resale_low),
@@ -1128,6 +1131,7 @@ EMPTY_PACKAGING_TERMS = frozenset((
 PACKAGING_START_TERMS = frozenset((
     "boite", "boîte", "boitier", "boîtier", "coffret", "box", "case",
     "verpackung", "scatola", "caja", "doos", "caixa", "embalagem",
+    "jaquette", "caratula", "carátula",
 ))
 
 PRODUCT_INCLUDED_MARKERS = frozenset((
@@ -1165,7 +1169,33 @@ GAME_ACCESSORY_TERMS = frozenset((
     "keychain", "key chain", "portachiavi", "schlüsselanhänger",
     "schlusselanhanger", "code seul", "download code only", "jaquette seule",
     "cover only",
+    # Produits dérivés relevés dans historique_annonces.jsonl : ils portent le
+    # nom exact du jeu et la plateforme, mais ne contiennent aucun jeu.
+    "pin", "pins", "badge", "badges", "coin", "medallion", "médaillon",
+    "medaillon", "médaille", "medaille", "pièce de collection",
+    "piece de collection", "pierre sacrée", "pierre sacree", "réplique",
+    "replique", "replica", "plv", "présentoir", "presentoir", "display",
+    "coleccionable", "coleccionables", "llavero", "sleutelhanger",
+    "peluche", "plush", "reverse holo", "merch", "merchandising",
 ))
+
+# « Boîte et notices uniquement », « solo caja », « only box » : l'emballage
+# est vendu seul même si le mot n'ouvre pas le titre.
+PACKAGING_WORDS = frozenset((
+    "boite", "boîte", "boites", "boîtes", "boitier", "boîtier", "notice",
+    "notices", "jaquette", "caratula", "carátula", "caja", "scatola",
+    "doos", "doosje", "caixa", "box", "verpackung", "ovp",
+))
+ONLY_MARKERS = frozenset((
+    "uniquement", "seulement", "seule", "seul", "only", "solo", "nur",
+    "alleen", "apenas", "soltanto",
+))
+PACKAGING_NEGATORS = frozenset((
+    "sans", "pas", "no", "sin", "ohne", "senza", "zonder", "sem", "without",
+))
+PACKAGING_LOT_RE = re.compile(
+    r"\blot\s+de\s+\d+\s+(?:boites?|boitiers?|jaquettes?|cajas?)\b"
+)
 
 GAME_HARDWARE_TERMS = frozenset((
     "console", "pack console", "switch oled", "switch lite",
@@ -1318,7 +1348,7 @@ KNOWN_GAME_TITLE_TERMS = frozenset((
     "assassins creed", "hogwarts", "notruf 112", "tekken",
     "ben 10 omniverse", "mario tennis", "mario & luigi", "mario and luigi",
     "superstar saga", "ring fit", "rampage world tour", "smash football",
-    "arkham origins", "starfox",
+    "arkham origins", "starfox", "project rub",
 ))
 
 PLATFORM_FAMILIES = {
@@ -1486,21 +1516,46 @@ def _console_platform_followed_by_product_name(title, rule):
     return False
 
 
+LEADING_NOISE_RE = re.compile(r"^[^\w]+")
+WORD_RE = re.compile(r"\w+")
+
+
 def _starts_with_term(title, terms):
-    title_n = norm(title)
+    # Un drapeau ou un emoji en tête (« 🇪🇸Carátula … ») ne doit pas masquer
+    # le premier vrai mot du titre.
+    title_n = LEADING_NOISE_RE.sub("", norm(title))
     return any(
         title_n == norm(term) or title_n.startswith(norm(term) + " ")
         for term in terms
     )
 
 
+def _packaging_sold_alone(title):
+    """« boîte et notices uniquement », « lot de 2 boîtes », mais pas
+    « jeu uniquement, pas de boîte » ni « jeu seul sans boîte »."""
+    title_n = norm(title)
+    if PACKAGING_LOT_RE.search(title_n):
+        return True
+    tokens = WORD_RE.findall(title_n)
+    packaging = {norm(word) for word in PACKAGING_WORDS}
+    only = {norm(word) for word in ONLY_MARKERS}
+    negators = {norm(word) for word in PACKAGING_NEGATORS}
+    for index, token in enumerate(tokens):
+        if token not in packaging:
+            continue
+        if negators.intersection(tokens[max(0, index - 2):index]):
+            continue
+        if only.intersection(tokens[max(0, index - 3):index + 4]):
+            return True
+    return False
+
+
 def _packaging_only_title(title):
     """Détecte « Boîte Minecraft/PS5 » sans bloquer « avec le jeu/console »."""
-    if not _starts_with_term(title, PACKAGING_START_TERMS):
+    if any(term_present(title, marker) for marker in PRODUCT_INCLUDED_MARKERS):
         return False
-    return not any(
-        term_present(title, marker) for marker in PRODUCT_INCLUDED_MARKERS
-    )
+    return (_starts_with_term(title, PACKAGING_START_TERMS)
+            or _packaging_sold_alone(title))
 
 def infer_product_type(source_search, rule):
     """Retourne le type explicite, ou l'infère sans modifier config.json."""
@@ -1631,6 +1686,9 @@ def strict_product_type_check(source_search, rule, title, cfg=None, item_text=""
         platforms = rule.get("platform_any", [])
         if platforms and _platform_conflict(title, platforms):
             return False, "plateforme différente"
+        if (platforms and rule.get("platform_required")
+                and not any(term_present(title, p) for p in platforms)):
+            return False, "plateforme absente du titre"
         minimum = int(rule.get("bundle_min_items", 0) or 0)
         if minimum:
             counts = [int(value) for value in BUNDLE_COUNT_RE.findall(norm(title))]
@@ -1902,6 +1960,50 @@ async def catalog_items(query, price_to, base_url, limiter, session, headers,
         stats["catalog_seconds"] = stats.get("catalog_seconds", 0) + time.perf_counter() - started
 
 # ---------- Scan principal ----------
+def match_listing(title, price, cfg, search=None, item_text="",
+                  rule_index=None, reference_catalog=None,
+                  device_catalog=None):
+    """Associe une annonce à un produit connu, ou explique pourquoi non.
+
+    Retourne ``(search, rule, "")`` si l'annonce correspond, sinon
+    ``(None, None, raison)``. La raison est vide quand aucun produit n'a été
+    reconnu, et renseignée quand un produit a été reconnu puis refusé (type,
+    plateforme exclue) : l'annonce peut alors être marquée comme vue.
+    """
+    # Une correspondance PriceCharting exige le titre exact ET la
+    # plateforme. Elle est évaluée avant les règles générales : un jeu
+    # « Nintendo 64 Rampage » ne peut donc plus hériter du prix N64.
+    matched_search, matched_rule = (None, None)
+    for catalog in (reference_catalog, device_catalog):
+        if matched_rule is not None or catalog is None:
+            continue
+        matched_search, matched_rule = catalog.match(title, price)
+        if matched_rule is not None and not strict_product_type_check(
+                matched_search, matched_rule, title, cfg,
+                item_text=item_text)[0]:
+            matched_search, matched_rule = (None, None)
+    if matched_rule is None:
+        if rule_index is None:
+            # Les recherches spécifiques profitent du même Levenshtein que
+            # le mode découverte ; aucun second classificateur divergent.
+            rule_index = [(search, rule) for rule in (search or {}).get("rules", [])]
+        matched_search, matched_rule = choose_known_product(
+            rule_index, title, price, cfg,
+        )
+    if matched_rule is None or matched_search is None:
+        return None, None, ""
+
+    type_ok, type_reason = strict_product_type_check(
+        matched_search, matched_rule, title, cfg, item_text=item_text,
+    )
+    if not type_ok:
+        return None, None, type_reason
+    if (infer_product_type(matched_search, matched_rule) == "GAME"
+            and game_platform_excluded(matched_rule, cfg)):
+        return None, None, "plateforme exclue"
+    return matched_search, matched_rule, ""
+
+
 async def scan_search(search, cfg, blacklist, seen_ids, seen_meta,
                       limiter, session, base_url, headers, stats,
                       rule_index=None, price_history=None, api_budget=None,
@@ -2046,58 +2148,20 @@ async def scan_search(search, cfg, blacklist, seen_ids, seen_meta,
             continue
 
         # 5. Trouver la règle
-        # Une correspondance PriceCharting exige le titre exact ET la
-        # plateforme. Elle est évaluée avant les règles générales : un jeu
-        # « Nintendo 64 Rampage » ne peut donc plus hériter du prix N64.
-        matched_search, matched_rule = (None, None)
-        if reference_catalog is not None:
-            matched_search, matched_rule = reference_catalog.match(title, price)
-            if matched_rule is not None:
-                type_ok, _ = strict_product_type_check(
-                    matched_search, matched_rule, title, cfg,
-                    item_text=item_text,
-                )
-                if not type_ok:
-                    matched_search, matched_rule = (None, None)
-        if matched_rule is None and device_catalog is not None:
-            matched_search, matched_rule = device_catalog.match(title, price)
-            if matched_rule is not None:
-                type_ok, _ = strict_product_type_check(
-                    matched_search, matched_rule, title, cfg,
-                    item_text=item_text,
-                )
-                if not type_ok:
-                    matched_search, matched_rule = (None, None)
-        if matched_rule is None and rule_index is not None:
-            matched_search, matched_rule = choose_known_product(
-                rule_index, title, price, cfg,
-            )
-        elif matched_rule is None:
-            # Les recherches spécifiques profitent du même Levenshtein que
-            # le mode découverte ; aucun second classificateur divergent.
-            local_index = [(search, rule) for rule in search.get("rules", [])]
-            matched_search, matched_rule = choose_known_product(
-                local_index, title, price, cfg,
-            )
-        if matched_rule is None or matched_search is None:
-            stats["rejected_rule"] += 1
-            continue
-
-        type_ok, type_reason = strict_product_type_check(
-            matched_search, matched_rule, title, cfg, item_text=item_text,
+        matched_search, matched_rule, match_reason = match_listing(
+            title, price, cfg, search=search, item_text=item_text,
+            rule_index=rule_index, reference_catalog=reference_catalog,
+            device_catalog=device_catalog,
         )
-        if not type_ok:
+        if matched_rule is None:
             stats["rejected_rule"] += 1
-            LOGGER.debug("  X Type | %s | %s", type_reason, title[:60])
-            mark_seen(seen_ids, search_seen_key(search, item_id), seen_meta)
+            if match_reason:
+                LOGGER.debug("  X Type | %s | %s", match_reason, title[:60])
+                mark_seen(seen_ids, search_seen_key(search, item_id), seen_meta)
             continue
 
         category = matched_search.get("category", "")
         product_type = infer_product_type(matched_search, matched_rule)
-        if product_type == "GAME" and game_platform_excluded(matched_rule, cfg):
-            stats["rejected_rule"] += 1
-            mark_seen(seen_ids, search_seen_key(search, item_id), seen_meta)
-            continue
         # Les accessoires et ambiguïtés ne déclenchent plus un second rejet
         # global : la règle de type a déjà éliminé les incompatibilités sûres.
         filter_risks = soft_filter_risks(
