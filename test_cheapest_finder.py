@@ -95,6 +95,21 @@ class ParsingTests(unittest.TestCase):
         self.assertEqual(row["title"], "fundas iphone 11, 1,50 cada una")
         self.assertEqual(row["total"], 1.75)
 
+    def test_image_alt_format_from_late_2026(self):
+        # Vinted a retiré l'attribut title : la description est dans le alt
+        # de la photo, avec des libellés en minuscules.
+        row = parse_card(
+            "/items/11252913752-nintendo-switch-lite?referrer=catalog",
+            "Nintendo Switch Lite | Super5 OLED Touch | Hall-Effekt | CFW Picofly, "
+            "marque: Nintendo, état: Bon état, 249.00 €, 262.15 €",
+            "https://images1.vinted.net/t/photo.jpg",
+        )
+        self.assertEqual(row["title"],
+                         "Nintendo Switch Lite | Super5 OLED Touch | Hall-Effekt | CFW Picofly")
+        self.assertEqual(row["status"], "Bon état")
+        self.assertEqual((row["price"], row["total"]), (249.0, 262.15))
+        self.assertEqual(row["image"], "https://images1.vinted.net/t/photo.jpg")
+
     def test_unparseable_card_is_skipped(self):
         self.assertIsNone(parse_card("/items/5", "pas de prix ici"))
         self.assertIsNone(parse_card("/autre/chose", "x, 1.00 €, 2.00 €"))

@@ -6,6 +6,7 @@ reste à vérifier. Aucune note, date ou description n'est déduite du titre.
 import asyncio
 import json
 import logging
+import re
 from html.parser import HTMLParser
 from urllib.parse import urlencode, urlsplit, parse_qs
 
@@ -92,6 +93,87 @@ def embedded_catalog(html):
         items = catalog_payload(data)
         if items is not None:
             return items
+    return flight_catalog(html)
+
+
+# Depuis fin 2026 : rendu serveur Next.js. Les annonces sont dans les chaînes
+# passées à self.__next_f.push([1, "..."]) sous la forme
+# "items":{"items":[{"id":…,"productItem":{"title":…,"price":{"amount":…}}}]}.
+FLIGHT_PUSH_RE = re.compile(r'self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)', re.S)
+FLIGHT_ITEMS_MARKER = '"items":{"items":['
+
+
+def _json_array_at(text, start):
+    """Extrait le tableau JSON qui commence à ``start`` (crochets équilibrés)."""
+    depth, in_string, escaped = 0, False, False
+    for index in range(start, len(text)):
+        char = text[index]
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == '\\':
+                escaped = True
+            elif char == '"':
+                in_string = False
+        elif char == '"':
+            in_string = True
+        elif char in '[{':
+            depth += 1
+        elif char in ']}':
+            depth -= 1
+            if depth == 0:
+                return text[start:index + 1]
+    return None
+
+
+def _flight_item(entry):
+    """Ramène une annonce du nouveau format au format catalogue historique."""
+    product = entry.get('productItem') if isinstance(entry, dict) else None
+    if not isinstance(product, dict) or product.get('id') is None:
+        return None
+    title, price = product.get('title'), product.get('price')
+    if not isinstance(title, str) or price is None:
+        return None
+    user = product.get('user') if isinstance(product.get('user'), dict) else {}
+    photos = [p for p in product.get('photos') or [] if isinstance(p, dict)]
+    main = next((p for p in photos if p.get('isMain')), photos[0] if photos else None)
+    return {
+        'id': product['id'],
+        'title': title,
+        'price': price,
+        'total_item_price': product.get('totalItemPrice'),
+        'service_fee': product.get('serviceFee'),
+        'favourite_count': product.get('favouriteCount'),
+        'url': product.get('url', ''),
+        'is_promoted': bool(product.get('isPromoted')),
+        'user': {'id': user.get('id'), 'is_business': bool(user.get('isBusiness'))},
+        'photo': {'url': (main or {}).get('url') or product.get('thumbnailUrl') or '',
+                  'is_main': True},
+        'status_message': ((product.get('itemBox') or {}).get('secondLine') or ''),
+    }
+
+
+def flight_catalog(html):
+    """Annonces du rendu Next.js, ou None si le format n'est pas reconnu."""
+    chunks = []
+    for literal in FLIGHT_PUSH_RE.findall(html or ''):
+        try:
+            chunks.append(json.loads(literal))
+        except ValueError:
+            continue
+    flight = ''.join(chunks)
+    position = flight.find(FLIGHT_ITEMS_MARKER)
+    while position >= 0:
+        raw = _json_array_at(flight, position + len(FLIGHT_ITEMS_MARKER) - 1)
+        try:
+            entries = json.loads(raw) if raw else None
+        except ValueError:
+            entries = None
+        if isinstance(entries, list):
+            items = [item for item in map(_flight_item, entries) if item]
+            if items or not entries:
+                return items
+        position = flight.find(FLIGHT_ITEMS_MARKER, position + 1)
     return None
 
 
@@ -103,11 +185,30 @@ def matches_search(url, query, page):
             and params.get('page', ['1']) == [str(page)])
 
 
+def stamp_estimated_ages(items, clock, now=None):
+    """Le nouveau catalogue n'a plus de date : on l'estime d'après le numéro
+    de l'annonce (voir id_clock.py). Une date réelle n'est jamais écrasée."""
+    if clock is None or not items:
+        return
+    clock.observe([item.get('id') for item in items], now=now)
+    for item in items:
+        if any(item.get(key) is not None for key in ('created_at_ts', 'created_at')):
+            continue
+        photo = item.get('photo') or {}
+        if (photo.get('high_resolution') or {}).get('timestamp') is not None:
+            continue
+        created = clock.created_at(item.get('id'), now=now)
+        if created is not None:
+            item['created_at_ts'] = int(created)
+            item['created_estimated'] = True
+
+
 class WebCatalog:
-    def __init__(self, base_url, cfg):
+    def __init__(self, base_url, cfg, clock=None):
         search_url(base_url, 'nintendo')
         self.base_url = base_url
         self.cfg = cfg
+        self.clock = clock
         self.stopped = None
         self.manager = self.browser = self.context = None
         self.limit = asyncio.Semaphore(max(1, min(int(cfg.get('web_max_concurrency', 2)), 3)))
@@ -127,6 +228,11 @@ class WebCatalog:
         return self
 
     async def __aexit__(self, *args):
+        if self.clock is not None:
+            try:
+                self.clock.save()
+            except OSError as exc:
+                LOGGER.warning('Horloge des annonces non sauvegardée : %s', exc)
         try:
             if self.browser:
                 await self.browser.close()
@@ -208,6 +314,7 @@ class WebCatalog:
                     'Page /catalog ouverte, mais aucune liste structurée compatible trouvée. '
                     'Le lecteur doit être adapté aux données réelles du site ; ce résultat ne signifie pas zéro annonce.'
                 )
+            stamp_estimated_ages(items, self.clock)
             LOGGER.info('Source WEB | page %s | %s articles structurés | notes et dates non inventées', page_number, len(items))
             return items[:max(1, min(int(per_page), 50))]
         except CatalogUnavailable:

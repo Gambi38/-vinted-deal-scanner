@@ -35,6 +35,7 @@ from cheapest_finder import (
     find_cheapest, load_bad_terms, model_mismatch, parse_card, plain,
     read_catalog, read_shipping, rejection_reason,
 )
+from velocity import SalesVelocity, describe_speed
 
 BASE_DIR = Path(__file__).resolve().parent
 SEEN_RETENTION_DAYS = 14
@@ -206,12 +207,15 @@ def send_ntfy(title: str, body: str, url: str = "", priority: str = "default") -
         return False
 
 
-def describe(row) -> str:
+def describe(row, speed=None) -> str:
     total, shipping = row.get("total"), row.get("shipping")
     port = f"+ {shipping:.2f} € port" if shipping is not None else "port non lu"
+    speed_text = describe_speed(speed)
     return (f"{cost(row):.2f} € TOTAL ({row['price']:.2f} € article, "
             f"{(total or row['price']):.2f} € avec protection, {port})\n"
-            f"{row['title']} [{row.get('status', '')}]\n{row['url']}")
+            f"{row['title']} [{row.get('status', '')}]"
+            + (f"\nMarché : {speed_text}" if speed_text else "")
+            + f"\n{row['url']}")
 
 
 def log(message: str) -> None:
@@ -222,7 +226,8 @@ def log(message: str) -> None:
 # --------------------------------------------------------------- navigation
 
 def parse_cards(cards):
-    return [r for r in (parse_card(c.get("href"), c.get("title")) for c in cards) if r]
+    return [r for r in (parse_card(c.get("href"), c.get("title"), c.get("image", ""))
+                        for c in cards) if r]
 
 
 async def read_newest(page, query, known_ids, max_pages=MAX_NEWEST_PAGES):
@@ -304,14 +309,19 @@ async def consider(page, row, args, queries, bad_terms, state, found_path, budge
     if args.max_price is not None and cost(row) > args.max_price:
         return 0                                  # le port le rend trop cher
     state["alerted"][row["id"]] = time.time()
+    speed = state.get("_speed")
     label = "AFFAIRE" if verdict == "bon" else "A VERIFIER (prix tres bas)"
     log(f"{label} : {row['title']} | {cost(row):.2f} €")
-    send_ntfy(f"{label} {args.article} {cost(row):.0f} EUR", describe(row), row["url"],
+    send_ntfy(f"{label} {args.article} {cost(row):.0f} EUR", describe(row, speed), row["url"],
               "high" if verdict == "bon" else "default")
     with open(found_path, "a", encoding="utf-8") as handle:
         handle.write(json.dumps({
             "time": datetime.now(timezone.utc).isoformat(), "verdict": verdict,
-            "cost": round(cost(row), 2), **row}, ensure_ascii=False) + "\n")
+            "article": args.article, "cost": round(cost(row), 2),
+            "fast_sale_rate": (speed or {}).get("fast_rate"),
+            "fast_sale_samples": (speed or {}).get("samples"),
+            "fast_sale_price": (speed or {}).get("fast_price"),
+            **row}, ensure_ascii=False) + "\n")
     return 1
 
 
@@ -346,7 +356,10 @@ async def watch(args) -> int:
     found_path = state_dir / f"trouvailles_{slug(args.article)}.jsonl"
     state_dir.mkdir(parents=True, exist_ok=True)
     state = load_state(state_path)
+    state.pop("_speed", None)
     prune_seen(state)
+    # Un fichier par article : plusieurs veilles peuvent tourner en parallèle.
+    velocity = SalesVelocity(state_dir / f"vitesse_{slug(args.article)}.json")
     deadline = time.monotonic() + args.duration_minutes * 60
     log(f"Surveillance de « {args.article} » | recherches : {queries} | reconnu comme : "
         f"{match_queries} | {'un seul cycle' if args.once else f'{args.duration_minutes:g} min'}")
@@ -368,6 +381,17 @@ async def watch(args) -> int:
                     new_total = 0
                     for query in queries:
                         rows = await read_newest(page, query, state["seen"])
+                        # Vitesse de vente : la page « plus récent d'abord »
+                        # rechargée toutes les ~45 s révèle les ventes éclair.
+                        sold = velocity.observe(f"watch:{plain(query)}", rows)
+                        for row in rows:
+                            if matches_any(row, match_queries, bad_terms, args.lots):
+                                velocity.tag(row["id"], args.article)
+                        fast_sold = [e for e in sold if e["fast"] and e["product"] == args.article]
+                        for event in fast_sold:
+                            log(f"VENDU EN {event['minutes']:.0f} MIN : {event['title'][:60]} "
+                                f"| {event['price'] or 0:.2f} €")
+                        state["_speed"] = velocity.product_stats(args.article)
                         fresh, _known = split_new(rows, state, mark=False)
                         new_total += len(fresh)
                         total_alerts += await handle_new(
@@ -381,8 +405,11 @@ async def watch(args) -> int:
                     blocks = errors = 0
                     successes += 1
                     save_state(state_path, state)
+                    velocity.save()
+                    speed_text = describe_speed(state.get("_speed"))
                     log(f"cycle {cycle} | {len(queries)} recherches | {new_total} nouvelles "
-                        f"annonces | {len(state['seen'])} vues | {total_alerts} alertes")
+                        f"annonces | {len(state['seen'])} vues | {total_alerts} alertes"
+                        + (f" | marché : {speed_text}" if speed_text else ""))
                 except VintedBlocked as exc:
                     blocks += 1
                     wait = backoff_seconds(blocks)

@@ -39,6 +39,8 @@ from scanner_runtime import (
 from search_cache import load_rule_index, save_rule_index, search_fingerprint
 from sold_listings import SoldListingsProvider
 from universal_catalog import DeviceCatalog
+from velocity import SalesVelocity, describe_speed
+from id_clock import IdClock
 
 # ---------- Configuration ----------
 ROOT = Path(__file__).resolve().parent
@@ -65,6 +67,8 @@ RATE_STATE_PATH = DATA_DIR / "rate_state.json"
 PRICECHARTING_CATALOG_PATH = DATA_DIR / "pricecharting_catalog.json"
 DEVICE_CATALOG_PATH = DATA_DIR / "device_catalog.json"
 CONFIRMED_REJECTIONS_PATH = ROOT / "rejets.txt"
+VELOCITY_PATH = DATA_DIR / "vitesse_ventes.json"
+ID_CLOCK_PATH = DATA_DIR / "horloge_ids.json"
 
 ALERT_FIELDS = [
     "timestamp", "category", "product_type", "search", "brand", "model", "size",
@@ -75,6 +79,7 @@ ALERT_FIELDS = [
     "resale_low", "resale_high", "margin_low", "margin_high", "roi_low",
     "demand_score", "target_price", "price_zone", "photo_condition",
     "photo_confidence", "photo_risk", "risk", "reason", "url", "item_id",
+    "fast_sale_rate", "fast_sale_samples", "fast_sale_price",
 ]
 
 logging.basicConfig(
@@ -210,6 +215,10 @@ def parse_vinted_timestamp(value):
             dt = dt.replace(tzinfo=timezone.utc)
         return dt.astimezone(timezone.utc)
     return None
+
+def _epoch(value):
+    dt = parse_vinted_timestamp(value)
+    return dt.timestamp() if dt is not None else None
 
 def listing_age_hours(value, now=None):
     dt = parse_vinted_timestamp(value)
@@ -492,6 +501,9 @@ def convert_target_product(entry):
         "must_contain": list(entry.get("must", [])),
         "any_contain": list(entry.get("any", [])),
         "platform_any": list(entry.get("platform", [])),
+        # Jeux ressortis sur plusieurs consoles (Skyward Sword Wii/Switch) :
+        # sans plateforme dans le titre, impossible de savoir laquelle.
+        "platform_required": bool(entry.get("platform_required", False)),
         "title_prefix_any": list(entry.get("title_prefix", [])),
         "exclude": exclusions,
         "resale_low": float(resale_low),
@@ -800,7 +812,14 @@ def candidate_rank(row):
     age = 999.0 if age_value in (None, "") else float(age_value)
     views = float(row.get("view_count") or 0)
     favourites = float(row.get("favourite_count") or 0)
+    # Produits qui partent en moins de 30 min : ce sont ceux qu'il faut
+    # acheter en premier. Le bonus n'agit qu'avec assez d'observations.
+    fast_bonus = 0.0
+    if int(row.get("fast_sale_samples") or 0) >= 3:
+        # 250 pts à 100 % : vaut ~2,5 points de score d'opportunité.
+        fast_bonus = float(row.get("fast_sale_rate") or 0) * 250
     return (
+        fast_bonus +
         float(row.get("opportunity_score") or 0) * 100
         + float(row.get("demand_score") or 0) * 10
         + min(float(row.get("margin_low") or 0), 200) * 0.10
@@ -1128,6 +1147,7 @@ EMPTY_PACKAGING_TERMS = frozenset((
 PACKAGING_START_TERMS = frozenset((
     "boite", "boîte", "boitier", "boîtier", "coffret", "box", "case",
     "verpackung", "scatola", "caja", "doos", "caixa", "embalagem",
+    "jaquette", "caratula", "carátula",
 ))
 
 PRODUCT_INCLUDED_MARKERS = frozenset((
@@ -1165,7 +1185,33 @@ GAME_ACCESSORY_TERMS = frozenset((
     "keychain", "key chain", "portachiavi", "schlüsselanhänger",
     "schlusselanhanger", "code seul", "download code only", "jaquette seule",
     "cover only",
+    # Produits dérivés relevés dans historique_annonces.jsonl : ils portent le
+    # nom exact du jeu et la plateforme, mais ne contiennent aucun jeu.
+    "pin", "pins", "badge", "badges", "coin", "medallion", "médaillon",
+    "medaillon", "médaille", "medaille", "pièce de collection",
+    "piece de collection", "pierre sacrée", "pierre sacree", "réplique",
+    "replique", "replica", "plv", "présentoir", "presentoir", "display",
+    "coleccionable", "coleccionables", "llavero", "sleutelhanger",
+    "peluche", "plush", "reverse holo", "merch", "merchandising",
 ))
+
+# « Boîte et notices uniquement », « solo caja », « only box » : l'emballage
+# est vendu seul même si le mot n'ouvre pas le titre.
+PACKAGING_WORDS = frozenset((
+    "boite", "boîte", "boites", "boîtes", "boitier", "boîtier", "notice",
+    "notices", "jaquette", "caratula", "carátula", "caja", "scatola",
+    "doos", "doosje", "caixa", "box", "verpackung", "ovp",
+))
+ONLY_MARKERS = frozenset((
+    "uniquement", "seulement", "seule", "seul", "only", "solo", "nur",
+    "alleen", "apenas", "soltanto",
+))
+PACKAGING_NEGATORS = frozenset((
+    "sans", "pas", "no", "sin", "ohne", "senza", "zonder", "sem", "without",
+))
+PACKAGING_LOT_RE = re.compile(
+    r"\blot\s+de\s+\d+\s+(?:boites?|boitiers?|jaquettes?|cajas?)\b"
+)
 
 GAME_HARDWARE_TERMS = frozenset((
     "console", "pack console", "switch oled", "switch lite",
@@ -1318,7 +1364,7 @@ KNOWN_GAME_TITLE_TERMS = frozenset((
     "assassins creed", "hogwarts", "notruf 112", "tekken",
     "ben 10 omniverse", "mario tennis", "mario & luigi", "mario and luigi",
     "superstar saga", "ring fit", "rampage world tour", "smash football",
-    "arkham origins", "starfox",
+    "arkham origins", "starfox", "project rub",
 ))
 
 PLATFORM_FAMILIES = {
@@ -1486,21 +1532,46 @@ def _console_platform_followed_by_product_name(title, rule):
     return False
 
 
+LEADING_NOISE_RE = re.compile(r"^[^\w]+")
+WORD_RE = re.compile(r"\w+")
+
+
 def _starts_with_term(title, terms):
-    title_n = norm(title)
+    # Un drapeau ou un emoji en tête (« 🇪🇸Carátula … ») ne doit pas masquer
+    # le premier vrai mot du titre.
+    title_n = LEADING_NOISE_RE.sub("", norm(title))
     return any(
         title_n == norm(term) or title_n.startswith(norm(term) + " ")
         for term in terms
     )
 
 
+def _packaging_sold_alone(title):
+    """« boîte et notices uniquement », « lot de 2 boîtes », mais pas
+    « jeu uniquement, pas de boîte » ni « jeu seul sans boîte »."""
+    title_n = norm(title)
+    if PACKAGING_LOT_RE.search(title_n):
+        return True
+    tokens = WORD_RE.findall(title_n)
+    packaging = {norm(word) for word in PACKAGING_WORDS}
+    only = {norm(word) for word in ONLY_MARKERS}
+    negators = {norm(word) for word in PACKAGING_NEGATORS}
+    for index, token in enumerate(tokens):
+        if token not in packaging:
+            continue
+        if negators.intersection(tokens[max(0, index - 2):index]):
+            continue
+        if only.intersection(tokens[max(0, index - 3):index + 4]):
+            return True
+    return False
+
+
 def _packaging_only_title(title):
     """Détecte « Boîte Minecraft/PS5 » sans bloquer « avec le jeu/console »."""
-    if not _starts_with_term(title, PACKAGING_START_TERMS):
+    if any(term_present(title, marker) for marker in PRODUCT_INCLUDED_MARKERS):
         return False
-    return not any(
-        term_present(title, marker) for marker in PRODUCT_INCLUDED_MARKERS
-    )
+    return (_starts_with_term(title, PACKAGING_START_TERMS)
+            or _packaging_sold_alone(title))
 
 def infer_product_type(source_search, rule):
     """Retourne le type explicite, ou l'infère sans modifier config.json."""
@@ -1631,6 +1702,12 @@ def strict_product_type_check(source_search, rule, title, cfg=None, item_text=""
         platforms = rule.get("platform_any", [])
         if platforms and _platform_conflict(title, platforms):
             return False, "plateforme différente"
+        # Un lot sans console nommée (« Lot de 8 jeux ») peut être Xbox/PS3 :
+        # pour un lot, la plateforme est toujours exigée.
+        if (platforms
+                and (rule.get("platform_required") or rule.get("bundle_min_items"))
+                and not any(term_present(title, p) for p in platforms)):
+            return False, "plateforme absente du titre"
         minimum = int(rule.get("bundle_min_items", 0) or 0)
         if minimum:
             counts = [int(value) for value in BUNDLE_COUNT_RE.findall(norm(title))]
@@ -1812,6 +1889,37 @@ def build_rule_index(searches, cfg):
             index.append((source_search, rule))
     return index
 
+WORD_TOKEN_RE = re.compile(r"\w+")
+IDENTITY_PRICE = 0.01   # reconnaître un produit sans filtre de prix d'achat
+_PREFILTER_CACHE = {}
+
+
+def _rule_prefilter(rule_index):
+    """Mots indispensables de chaque règle (ceux de « must_contain »).
+
+    Si un mot obligatoire figure comme mot entier dans le titre, chacun de ses
+    morceaux \\w+ y figure aussi : l'absence d'un seul suffit à écarter la
+    règle sans lancer l'analyse complète. Les règles à groupes/identités ne
+    sont pas préfiltrées (None = toujours examinées).
+    """
+    cached = _PREFILTER_CACHE.get(id(rule_index))
+    if cached is not None and cached[0] is rule_index and cached[1] == len(rule_index):
+        return cached[2]
+    required = []
+    for _, rule in rule_index:
+        if rule.get("identity_any") or rule.get("match_groups"):
+            required.append(None)
+            continue
+        tokens = frozenset(
+            token for word in rule.get("must_contain", [])
+            for token in WORD_TOKEN_RE.findall(norm(word))
+        )
+        required.append(tokens or None)
+    _PREFILTER_CACHE.clear()
+    _PREFILTER_CACHE[id(rule_index)] = (rule_index, len(rule_index), required)
+    return required
+
+
 def choose_known_product(rule_index, title, price, cfg=None):
     """Reconnaît le meilleur produit rentable dans une annonce découverte."""
     cfg = cfg or {}
@@ -1819,8 +1927,11 @@ def choose_known_product(rule_index, title, price, cfg=None):
     if not vocabulary:
         vocabulary = build_rule_vocabulary(rule_index)
     classification_title = canonicalize_product_title(str(title), vocabulary)
+    title_tokens = frozenset(WORD_TOKEN_RE.findall(norm(classification_title)))
     title_matches = []
-    for source_search, rule in rule_index:
+    for (source_search, rule), required in zip(rule_index, _rule_prefilter(rule_index)):
+        if required is not None and not required <= title_tokens:
+            continue
         matched, confidence = rule_match_confidence(
             rule, classification_title, classification_title, deep=False,
         )
@@ -1902,12 +2013,56 @@ async def catalog_items(query, price_to, base_url, limiter, session, headers,
         stats["catalog_seconds"] = stats.get("catalog_seconds", 0) + time.perf_counter() - started
 
 # ---------- Scan principal ----------
+def match_listing(title, price, cfg, search=None, item_text="",
+                  rule_index=None, reference_catalog=None,
+                  device_catalog=None):
+    """Associe une annonce à un produit connu, ou explique pourquoi non.
+
+    Retourne ``(search, rule, "")`` si l'annonce correspond, sinon
+    ``(None, None, raison)``. La raison est vide quand aucun produit n'a été
+    reconnu, et renseignée quand un produit a été reconnu puis refusé (type,
+    plateforme exclue) : l'annonce peut alors être marquée comme vue.
+    """
+    # Une correspondance PriceCharting exige le titre exact ET la
+    # plateforme. Elle est évaluée avant les règles générales : un jeu
+    # « Nintendo 64 Rampage » ne peut donc plus hériter du prix N64.
+    matched_search, matched_rule = (None, None)
+    for catalog in (reference_catalog, device_catalog):
+        if matched_rule is not None or catalog is None:
+            continue
+        matched_search, matched_rule = catalog.match(title, price)
+        if matched_rule is not None and not strict_product_type_check(
+                matched_search, matched_rule, title, cfg,
+                item_text=item_text)[0]:
+            matched_search, matched_rule = (None, None)
+    if matched_rule is None:
+        if rule_index is None:
+            # Les recherches spécifiques profitent du même Levenshtein que
+            # le mode découverte ; aucun second classificateur divergent.
+            rule_index = [(search, rule) for rule in (search or {}).get("rules", [])]
+        matched_search, matched_rule = choose_known_product(
+            rule_index, title, price, cfg,
+        )
+    if matched_rule is None or matched_search is None:
+        return None, None, ""
+
+    type_ok, type_reason = strict_product_type_check(
+        matched_search, matched_rule, title, cfg, item_text=item_text,
+    )
+    if not type_ok:
+        return None, None, type_reason
+    if (infer_product_type(matched_search, matched_rule) == "GAME"
+            and game_platform_excluded(matched_rule, cfg)):
+        return None, None, "plateforme exclue"
+    return matched_search, matched_rule, ""
+
+
 async def scan_search(search, cfg, blacklist, seen_ids, seen_meta,
                       limiter, session, base_url, headers, stats,
                       rule_index=None, price_history=None, api_budget=None,
                       reference_catalog=None, device_catalog=None,
                       cycle_claimed_ids=None, claimed_lock=None,
-                      search_metrics=None):
+                      search_metrics=None, velocity=None):
     query = search["query"]
     name = search.get("name", query)
     LOGGER.info(f"\n[API-TEST] {name} → {query}")
@@ -1947,6 +2102,39 @@ async def scan_search(search, cfg, blacklist, seen_ids, seen_meta,
                 page, last_age * 60,
             )
             break
+    if velocity is not None and items:
+        # Lecture complète « plus récent d'abord », avant tout dédoublonnage :
+        # c'est elle qui révèle les annonces vendues depuis le passage précédent.
+        sold = velocity.observe(
+            f"{norm(query)}|{search.get('price_to')}",
+            [{
+                "id": item.get("id"), "title": item.get("title", ""),
+                "price": _positive_price(item.get("price")),
+                "created": _epoch(catalog_timestamp(item)),
+            } for item in items],
+        )
+        if sold:
+            stats["vanished_listings"] = stats.get("vanished_listings", 0) + len(sold)
+            stats["vanished_fast"] = stats.get("vanished_fast", 0) + sum(
+                1 for event in sold if event["fast"])
+        # Rattacher CHAQUE annonce lue à son produit (pas seulement les
+        # récentes) : c'est ce qui permet de savoir quels produits partent
+        # vite. Une seule fois par annonce, ~2 ms chacune.
+        for item in items:
+            item_id = str(item.get("id"))
+            if not velocity.needs_product(item_id):
+                continue
+            # Prix symbolique : on veut savoir QUEL produit c'est, même si
+            # l'annonce est trop chère pour être une affaire.
+            _, rule, _ = match_listing(
+                item.get("title", ""), IDENTITY_PRICE, cfg, search=search,
+                item_text=catalog_item_text(item), rule_index=rule_index,
+                reference_catalog=reference_catalog, device_catalog=device_catalog,
+            )
+            if rule is not None:
+                velocity.tag(item_id, rule.get("label") or rule.get("model", ""))
+            else:
+                velocity.mark_unknown(item_id)
     if cycle_claimed_ids is not None:
         unique_items = []
         if claimed_lock is None:
@@ -2046,58 +2234,25 @@ async def scan_search(search, cfg, blacklist, seen_ids, seen_meta,
             continue
 
         # 5. Trouver la règle
-        # Une correspondance PriceCharting exige le titre exact ET la
-        # plateforme. Elle est évaluée avant les règles générales : un jeu
-        # « Nintendo 64 Rampage » ne peut donc plus hériter du prix N64.
-        matched_search, matched_rule = (None, None)
-        if reference_catalog is not None:
-            matched_search, matched_rule = reference_catalog.match(title, price)
-            if matched_rule is not None:
-                type_ok, _ = strict_product_type_check(
-                    matched_search, matched_rule, title, cfg,
-                    item_text=item_text,
-                )
-                if not type_ok:
-                    matched_search, matched_rule = (None, None)
-        if matched_rule is None and device_catalog is not None:
-            matched_search, matched_rule = device_catalog.match(title, price)
-            if matched_rule is not None:
-                type_ok, _ = strict_product_type_check(
-                    matched_search, matched_rule, title, cfg,
-                    item_text=item_text,
-                )
-                if not type_ok:
-                    matched_search, matched_rule = (None, None)
-        if matched_rule is None and rule_index is not None:
-            matched_search, matched_rule = choose_known_product(
-                rule_index, title, price, cfg,
-            )
-        elif matched_rule is None:
-            # Les recherches spécifiques profitent du même Levenshtein que
-            # le mode découverte ; aucun second classificateur divergent.
-            local_index = [(search, rule) for rule in search.get("rules", [])]
-            matched_search, matched_rule = choose_known_product(
-                local_index, title, price, cfg,
-            )
-        if matched_rule is None or matched_search is None:
-            stats["rejected_rule"] += 1
-            continue
-
-        type_ok, type_reason = strict_product_type_check(
-            matched_search, matched_rule, title, cfg, item_text=item_text,
+        matched_search, matched_rule, match_reason = match_listing(
+            title, price, cfg, search=search, item_text=item_text,
+            rule_index=rule_index, reference_catalog=reference_catalog,
+            device_catalog=device_catalog,
         )
-        if not type_ok:
+        if matched_rule is None:
             stats["rejected_rule"] += 1
-            LOGGER.debug("  X Type | %s | %s", type_reason, title[:60])
-            mark_seen(seen_ids, search_seen_key(search, item_id), seen_meta)
+            if match_reason:
+                LOGGER.debug("  X Type | %s | %s", match_reason, title[:60])
+                mark_seen(seen_ids, search_seen_key(search, item_id), seen_meta)
             continue
 
         category = matched_search.get("category", "")
         product_type = infer_product_type(matched_search, matched_rule)
-        if product_type == "GAME" and game_platform_excluded(matched_rule, cfg):
-            stats["rejected_rule"] += 1
-            mark_seen(seen_ids, search_seen_key(search, item_id), seen_meta)
-            continue
+        product_key = matched_rule.get("label") or matched_rule.get("model", "")
+        speed = None
+        if velocity is not None:
+            velocity.tag(item_id, product_key)
+            speed = velocity.product_stats(product_key)
         # Les accessoires et ambiguïtés ne déclenchent plus un second rejet
         # global : la règle de type a déjà éliminé les incompatibilités sûres.
         filter_risks = soft_filter_risks(
@@ -2209,13 +2364,19 @@ async def scan_search(search, cfg, blacklist, seen_ids, seen_meta,
             "target_price": matched_search.get("price_to", ""),
             "price_zone": price_zone,
             "risk": "; ".join(risk_parts),
-            "reason": reason_text(
-                price, ref_price, motivation_hits, age_hours=age,
-                cfg=cfg, favourite_count=fav_count,
-                view_count=view_count,
-            ),
+            "reason": "; ".join(filter(None, (
+                reason_text(
+                    price, ref_price, motivation_hits, age_hours=age,
+                    cfg=cfg, favourite_count=fav_count,
+                    view_count=view_count,
+                ),
+                describe_speed(speed, cfg.get("fast_sale_minutes", 30)),
+            ))),
             "url": f"{base_url}/items/{item_id}",
             "item_id": item_id,
+            "fast_sale_rate": speed["fast_rate"] if speed else "",
+            "fast_sale_samples": speed["samples"] if speed else "",
+            "fast_sale_price": (speed or {}).get("fast_price") or "",
             "_seen_key": search_seen_key(search, item_id),
             "_source_query": query,
         }
@@ -2398,7 +2559,8 @@ async def main_async():
         dns_status["host"], dns_status["latency_ms"],
         ", ".join(dns_status["addresses"][:2]),
     )
-    async with aiohttp.ClientSession() as http_session, WebCatalog(base_url, cfg) as reader:
+    clock = IdClock(ID_CLOCK_PATH)
+    async with aiohttp.ClientSession() as http_session, WebCatalog(base_url, cfg, clock=clock) as reader:
         session = CatalogSession(http_session, reader)
         await check_catalog_health(base_url, limiter, session, headers, stats, api_budget)
 
@@ -2494,6 +2656,9 @@ async def main_async():
             plan.get("discovery", 0), planned_requests,
         )
         semaphore = asyncio.Semaphore(concurrency)
+        velocity = SalesVelocity(
+            VELOCITY_PATH, fast_minutes=cfg.get("fast_sale_minutes", 30),
+        )
         cycle_claimed_ids = set()
         claimed_lock = asyncio.Lock()
         search_metrics = {}
@@ -2513,6 +2678,7 @@ async def main_async():
                         cycle_claimed_ids=cycle_claimed_ids,
                         claimed_lock=claimed_lock,
                         search_metrics=search_metrics,
+                        velocity=velocity,
                     )
                     stats["searches_completed"] += 1
                     return rows
@@ -2527,7 +2693,12 @@ async def main_async():
         tasks = [bounded_scan(s) for s in searches]
         results = await asyncio.gather(*tasks, return_exceptions=True)
         if reader.stopped:
-            raise CatalogUnavailable(reader.stopped)
+            # Vinted a freiné en cours de route : les annonces déjà lues
+            # restent valables, on les traite au lieu de tout perdre.
+            if not any(isinstance(res, list) and res for res in results):
+                raise CatalogUnavailable(reader.stopped)
+            stats["stopped_early"] = 1
+            LOGGER.warning("%s Candidats déjà lus conservés.", reader.stopped)
 
         candidates = []
         for search, res in zip(searches, results):
@@ -2607,7 +2778,10 @@ async def main_async():
                 "TOP %s | score %.1f | %s | %s",
                 rank, candidate_rank(row), row["title"][:60], row["url"],
             )
-            if await ntfy_send(row, session):
+            # Sans NTFY_TOPIC (usage local avec l'interface), l'alerte est
+            # enregistrée quand même : c'est l'interface qui l'affiche.
+            local_only = not os.getenv("NTFY_TOPIC", "").strip()
+            if local_only or await ntfy_send(row, session):
                 clean_row = {key: value for key, value in row.items() if not key.startswith("_")}
                 append_alert(clean_row)
                 stats["notifications_sent"] += 1
@@ -2620,6 +2794,13 @@ async def main_async():
         total_alerts = len(selected)
 
         state_started = time.perf_counter()
+        velocity.save()
+        if stats.get("vanished_listings"):
+            LOGGER.info(
+                "Ventes repérées | %s annonces disparues | %s en moins de %s min",
+                stats["vanished_listings"], stats.get("vanished_fast", 0),
+                cfg.get("fast_sale_minutes", 30),
+            )
         save_cycle_state(
             seen_ids, seen_meta, cfg.get("_next_scan_cursor", scan_cursor),
             price_history,
