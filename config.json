@@ -2366,6 +2366,10 @@
   "min_seller_rating": 4,
   "allow_missing_seller_rating": true,
   "fast_sale_minutes": 30,
+  "lead_max_age_hours": 6,
+  "negotiate_max_ratio": 1.35,
+  "detail_reads_per_cycle": 8,
+  "resale_factor_console_alone": 0.85,
   "seller_rating_field": "rating_out_of_5",
   "seller_rating_scale": 5
 }

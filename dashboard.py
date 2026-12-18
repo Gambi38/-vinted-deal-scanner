@@ -107,9 +107,63 @@ def read_alerts(limit=150):
             "fast_samples": _number(row.get("fast_sale_samples")),
             "fast_price": _number(row.get("fast_sale_price")),
             "max_offer": _number(row.get("max_offer")),
+            **_analysis_fields(row),
         })
     alerts.reverse()
     return alerts
+
+
+def _analysis_fields(row):
+    """Analyse avec preuves, solidité, délai de revente et valeur (scanner)."""
+    try:
+        analysis = json.loads(row.get("analyse") or "null")
+    except ValueError:
+        analysis = None
+    return {
+        "statut": row.get("statut") or "AFFAIRE",
+        "solidite": _number(row.get("solidite")),
+        "delai": _number(row.get("delai_jours")),
+        "valeur": _number(row.get("valeur")),
+        "doutes": row.get("doutes") or "",
+        "analysis": analysis,
+        "description_lue": str(row.get("description_lue")).lower() == "true",
+    }
+
+
+def read_leads(limit=300):
+    """Pistes du scanner : à négocier, ou rentables mais publiées il y a plus de 30 min."""
+    path = DATA_DIR / "pistes.jsonl"
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()[-limit:]
+    except OSError:
+        return []
+    rows, seen = [], set()
+    for line in reversed(lines):
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        item_id = str(row.get("item_id", ""))
+        if not item_id or item_id in seen:
+            continue
+        seen.add(item_id)
+        rows.append({
+            "source": "lead", "id": item_id, "time": row.get("timestamp", ""),
+            "title": row.get("title", ""), "url": row.get("url", ""),
+            "image": row.get("image_url", ""), "price": _number(row.get("listing_price")),
+            "cost": _number(row.get("total_buy_est")), "margin": _number(row.get("margin_low")),
+            "roi": _number(row.get("roi_low")), "resale": _number(row.get("resale_low")),
+            "score": _number(row.get("opportunity_score")), "type": row.get("product_type", ""),
+            "product": row.get("model", ""), "zone": row.get("price_zone", ""),
+            "age": _number(row.get("age_minutes")), "risk": row.get("risk", ""),
+            "reason": row.get("reason", ""),
+            "fast_rate": _number(row.get("fast_sale_rate")),
+            "fast_samples": _number(row.get("fast_sale_samples")),
+            "fast_price": _number(row.get("fast_sale_price")),
+            "max_offer": _number(row.get("max_offer")),
+            **_analysis_fields(row),
+        })
+    return rows
 
 
 def read_finds(limit=150):
@@ -193,6 +247,42 @@ def read_repairs(limit=200):
     for row in rows:
         unique.setdefault(row["id"], row)
     return list(unique.values())
+
+
+def read_discoveries(limit=150):
+    """Produits hors liste nettement sous le prix d'annonces semblables."""
+    path = DATA_DIR / "decouvertes.jsonl"
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()[-limit:]
+    except OSError:
+        return []
+    rows, seen = [], set()
+    for line in reversed(lines):
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        item_id = str(row.get("id", ""))
+        if not item_id or item_id in seen:
+            continue
+        seen.add(item_id)
+        examples = "; ".join(f"{e.get('titre', '')[:40]} {e.get('prix', 0):.0f} €"
+                             for e in row.get("exemples", [])[:2])
+        rows.append({
+            "source": "discovery", "id": item_id, "time": row.get("time", ""),
+            "title": row.get("title", ""), "url": row.get("url", ""),
+            "image": row.get("image", ""), "price": _number(row.get("prix")),
+            "cost": None, "margin": None, "roi": None, "resale": None, "score": None,
+            "type": "DECOUVERTE", "product": row.get("recherche", ""),
+            "zone": "DECOUVERTE", "age": _number(row.get("age_minutes")),
+            "risk": "Non validé : aucun prix de revente vérifié pour ce produit",
+            "reason": (f"{row.get('comparables')} annonces semblables, médiane "
+                       f"{_number(row.get('mediane')) or 0:.0f} € — ex. {examples}"),
+            "ratio": _number(row.get("ratio")), "comparables": row.get("comparables"),
+            "median": _number(row.get("mediane")),
+            "fast_rate": None, "fast_samples": None, "fast_price": None, "max_offer": None,
+        })
+    return rows
 
 
 def read_speed(limit=40):
@@ -358,6 +448,16 @@ def build_command(kind, params):
         return ("Scanner général" + (" (continu)" if repeat else ""),
                 python + ["vinted_api_light.py"], repeat, pause)
 
+    if kind == "missed":
+        import missed_listings
+        item_id = missed_listings.extract_item_id(params.get("lien"))
+        if not item_id:
+            raise web.HTTPBadRequest(text="Colle le lien d'une annonce Vinted (…/items/123456789)")
+        note = " ".join(str(params.get("note", "")).split())[:300]
+        return (f"Annonce manquée {item_id}",
+                python + ["missed_listings.py", f"https://www.vinted.be/items/{item_id}", "--note", note],
+                False, 0)
+
     if kind == "repair":
         argv = python + ["repair_scanner.py"]
         if params.get("loop"):
@@ -480,10 +580,27 @@ async def overview(request):
     manager: JobManager = request.app["jobs"]
     finds_paths = sorted(DATA_DIR.glob("trouvailles_*.jsonl"))
     speed_paths = sorted(DATA_DIR.glob("vitesse_*.json"))
+    alerts = cached_by_mtime("alerts", [DATA_DIR / "alertes.csv"], read_alerts)
+    finds = cached_by_mtime("finds", finds_paths, read_finds)
+    repairs = cached_by_mtime("repairs", [DATA_DIR / "reparations.jsonl"], read_repairs)
+    discoveries = cached_by_mtime("discoveries", [DATA_DIR / "decouvertes.jsonl"],
+                                  read_discoveries)
+    leads = cached_by_mtime("leads", [DATA_DIR / "pistes.jsonl"], read_leads)
+    import learning
+    model = cached_by_mtime("model", [learning.MODEL_PATH], learning.load_active_model)
+    decided = cached_by_mtime("decided", [learning.DECISIONS_PATH, learning.PURCHASES_PATH],
+                              _decided_ids)
+    for row in (*alerts, *finds, *repairs, *discoveries, *leads):
+        # Tri appris : seulement s'il a battu le tri actuel au banc d'essai.
+        row["learned"] = round(model.score(row), 4) if model else None
+        row["decision"] = decided.get(row["id"])
     return web.json_response({
-        "alerts": cached_by_mtime("alerts", [DATA_DIR / "alertes.csv"], read_alerts),
-        "finds": cached_by_mtime("finds", finds_paths, read_finds),
-        "repairs": cached_by_mtime("repairs", [DATA_DIR / "reparations.jsonl"], read_repairs),
+        "alerts": alerts,
+        "finds": finds,
+        "repairs": repairs,
+        "discoveries": discoveries,
+        "leads": leads,
+        "learned_sort": bool(model),
         "speed": cached_by_mtime("speed", speed_paths, read_speed),
         "jobs": [job.to_dict() for job in sorted(
             manager.jobs.values(), key=lambda j: j.started, reverse=True)],
@@ -622,6 +739,120 @@ async def stop_job(request):
     return web.json_response(job.to_dict())
 
 
+def _decided_ids():
+    import learning
+    decided = {}
+    for row in learning._read_jsonl(learning.DECISIONS_PATH):
+        decided[str(row.get("item_id"))] = row.get("motif")
+    for row in learning.purchases():
+        decided[str(row.get("item_id"))] = "achat"
+    return decided
+
+
+def _clean_id(value):
+    return "".join(ch for ch in str(value or "") if ch.isdigit())[:20]
+
+
+async def decision(request):
+    """Décision avec motif. « Mauvais modèle » alimente aussi l'historique de
+    faux positifs rejoué par test_false_positive_history.py."""
+    import learning
+    params = await _json(request)
+    item_id, motif = _clean_id(params.get("id")), str(params.get("motif", ""))
+    card = params.get("card") or {}
+    if not item_id or motif not in learning.MOTIFS:
+        raise web.HTTPBadRequest(text="Annonce ou motif invalide")
+    learning.record_decision(item_id, motif, card)
+    if motif == "mauvais_modele":
+        _append_history(item_id, card, good=False)
+    return web.json_response({"saved": True, "motif": learning.MOTIFS[motif]})
+
+
+async def purchase(request):
+    import learning
+    params = await _json(request)
+    item_id = _clean_id(params.get("id"))
+    if not item_id:
+        raise web.HTTPBadRequest(text="Annonce invalide")
+    cost, resale = _money(params.get("cout_reel")), _money(params.get("revente_finale"))
+    days = _money(params.get("delai_jours"), high=3650)
+    if cost is None and resale is None:
+        raise web.HTTPBadRequest(text="Indique au moins le coût réel ou le prix de revente")
+    learning.record_purchase(item_id, params.get("card") or None, cost, resale, days)
+    return web.json_response({"saved": True})
+
+
+async def learning_report(_request):
+    import learning
+    bought = learning.purchases()
+    sold = [p for p in bought if p.get("profit") is not None]
+    return web.json_response({
+        "rapport": learning.load_report(),
+        "motifs": learning.MOTIFS,
+        "decisions": len(learning._read_jsonl(learning.DECISIONS_PATH)),
+        "achats": len(bought),
+        "reventes": len(sold),
+        "profit_total": round(sum(p["profit"] for p in sold), 2),
+        "delai_moyen": round(sum(p.get("delai_jours") or 0 for p in sold) / len(sold), 1) if sold else None,
+        "min_exemples": learning.MIN_LABELS, "min_positifs": learning.MIN_POSITIVES,
+    })
+
+
+async def learning_train(_request):
+    import learning
+    report = await asyncio.get_running_loop().run_in_executor(None, learning.evaluate_and_train)
+    return web.json_response(report)
+
+
+async def missed_list(_request):
+    """Annonces que tu as trouvées avant le bot, avec le diagnostic."""
+    import missed_listings
+    rows = []
+    try:
+        lines = missed_listings.MISSED_PATH.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        lines = []
+    for line in reversed(lines[-100:]):
+        try:
+            rows.append(json.loads(line))
+        except ValueError:
+            continue
+    return web.json_response({"manquees": rows})
+
+
+async def _json(request):
+    try:
+        data = await request.json()
+    except ValueError:
+        raise web.HTTPBadRequest(text="JSON attendu") from None
+    if not isinstance(data, dict):
+        raise web.HTTPBadRequest(text="JSON attendu")
+    return data
+
+
+def _append_history(item_id, params, good):
+    title = " ".join(str(params.get("title", "")).split())[:200]
+    if not title:
+        return False
+    existing = HISTORY_PATH.read_text(encoding="utf-8") if HISTORY_PATH.exists() else ""
+    if f'"item_id": "{item_id}"' in existing:
+        return False
+    entry = {
+        "origine": "interface", "item_id": item_id,
+        "url": f"{base_url()}/items/{item_id}", "title": title,
+        "price": str(_number(params.get("price")) or ""),
+        "category": str(params.get("type", ""))[:30],
+        "model": str(params.get("product", ""))[:80],
+        "positif_utilisateur": bool(good),
+        "enregistre_le": datetime.now().isoformat(timespec="seconds"),
+    }
+    with HISTORY_PATH.open("a", encoding="utf-8") as handle:
+        if existing and not existing.endswith("\n"):
+            handle.write("\n")
+        handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    return True
+
+
 async def feedback(request):
     """👍 / 👎 depuis l'interface : alimente historique_annonces.jsonl, que
     test_false_positive_history.py rejoue pour empêcher les régressions."""
@@ -662,6 +893,11 @@ def create_app(token=None):
     app["jobs"] = JobManager()
     app["token"] = token
     app.router.add_get("/api/mobile", mobile_link)
+    app.router.add_post("/api/decision", decision)
+    app.router.add_post("/api/purchase", purchase)
+    app.router.add_get("/api/learning", learning_report)
+    app.router.add_post("/api/learning/train", learning_train)
+    app.router.add_get("/api/missed", missed_list)
     app.router.add_get("/api/repairs/catalog", repair_catalog_get)
     app.router.add_post("/api/repairs/catalog", repair_catalog_put)
     app.router.add_get("/", page)

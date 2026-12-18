@@ -41,6 +41,13 @@ from sold_listings import SoldListingsProvider
 from universal_catalog import DeviceCatalog
 from velocity import SalesVelocity, describe_speed
 from id_clock import IdClock
+from discovery import ComparableIndex, ExplorationPlanner, describe as describe_discovery
+from listing_analysis import (
+    ACCESSOIRE as KIND_ACCESSORY, BOITE_VIDE as KIND_EMPTY_BOX,
+    CONSOLE_SEULE as KIND_ALONE, HS as STATE_BROKEN, POUR_PIECES as KIND_PARTS,
+    analyse as analyse_listing, estimated_resale_days, opportunity_value,
+)
+from item_details import parse_item_page
 
 # ---------- Configuration ----------
 ROOT = Path(__file__).resolve().parent
@@ -69,6 +76,16 @@ DEVICE_CATALOG_PATH = DATA_DIR / "device_catalog.json"
 CONFIRMED_REJECTIONS_PATH = ROOT / "rejets.txt"
 VELOCITY_PATH = DATA_DIR / "vitesse_ventes.json"
 ID_CLOCK_PATH = DATA_DIR / "horloge_ids.json"
+COMPARABLES_PATH = DATA_DIR / "comparables.json"
+EXPLORATION_PATH = DATA_DIR / "exploration.json"
+DISCOVERIES_PATH = DATA_DIR / "decouvertes.jsonl"
+DEFAULT_EXPLORATION_QUERIES = (
+    "appareil photo", "objectif", "lego", "drone", "casque audio", "enceinte bluetooth",
+    "montre connectée", "tablette", "ordinateur portable", "carte graphique", "polaroid",
+    "vinyle", "retrogaming", "game boy", "walkman", "dyson", "kitchenaid", "thermomix",
+    "trottinette électrique", "vélo électrique", "playmobil", "figurine", "pokemon",
+    "fototoestel", "koptelefoon", "spelcomputer",
+)
 
 ALERT_FIELDS = [
     "timestamp", "category", "product_type", "search", "brand", "model", "size",
@@ -80,7 +97,10 @@ ALERT_FIELDS = [
     "demand_score", "target_price", "price_zone", "photo_condition",
     "photo_confidence", "photo_risk", "risk", "reason", "url", "item_id",
     "fast_sale_rate", "fast_sale_samples", "fast_sale_price", "max_offer",
+    "statut", "type_annonce", "fonctionnement", "solidite", "delai_jours", "valeur",
+    "doutes", "description_lue", "analyse",
 ]
+LEADS_PATH = DATA_DIR / "pistes.jsonl"
 
 logging.basicConfig(
     level=logging.INFO,
@@ -818,8 +838,10 @@ def candidate_rank(row):
     if int(row.get("fast_sale_samples") or 0) >= 3:
         # 250 pts à 100 % : vaut ~2,5 points de score d'opportunité.
         fast_bonus = float(row.get("fast_sale_rate") or 0) * 250
+    # Marge prudente × solidité des preuves ÷ délai de revente (listing_analysis).
+    value_bonus = min(float(row.get("valeur") or 0), 150) * 3
     return (
-        fast_bonus +
+        fast_bonus + value_bonus +
         float(row.get("opportunity_score") or 0) * 100
         + float(row.get("demand_score") or 0) * 10
         + min(float(row.get("margin_low") or 0), 200) * 0.10
@@ -1554,6 +1576,21 @@ LEADING_NOISE_RE = re.compile(r"^[^\w]+")
 WORD_RE = re.compile(r"\w+")
 
 
+COMPATIBILITY_PLATFORMS = frozenset((
+    "ds", "dsi", "2ds", "3ds", "switch", "wii", "wiiu", "ps2", "ps3", "ps4", "ps5",
+    "psp", "vita", "xbox", "gamecube", "gba", "gbc", "pc",
+))
+
+
+def _compatibility_list(title):
+    """Vrai pour « DS / 3DS / 2DS », « PS4, PS5 » : plusieurs plateformes
+    séparées par / ou , (et pas « Switch + jeux »)."""
+    if "/" not in title and "," not in title:
+        return False
+    tokens = set(re.findall(r"[a-z0-9]+", norm(title)))
+    return len(COMPATIBILITY_PLATFORMS & tokens) >= 2
+
+
 def _starts_with_term(title, terms):
     # Un drapeau ou un emoji en tête (« 🇪🇸Carátula … ») ne doit pas masquer
     # le premier vrai mot du titre.
@@ -1663,6 +1700,10 @@ def strict_product_type_check(source_search, rule, title, cfg=None, item_text=""
         has_console_word = any(term_present(title, word) for word in (
             "console", "consola", "konsole",
         ))
+        if not has_console_word and _compatibility_list(title):
+            # « Leçons de cuisine – Nintendo DS / 3DS / 2DS » : une liste de
+            # compatibilité décrit un jeu ou un accessoire, pas une console.
+            return False, "liste de compatibilité (DS / 3DS / 2DS…) : jeu ou accessoire"
         if (not has_console_word and
                 _console_platform_preceded_by_product_name(title, rule)):
             return False, "nom de produit avant la plateforme: probablement un jeu"
@@ -1743,9 +1784,14 @@ def strict_product_type_check(source_search, rule, title, cfg=None, item_text=""
         )
         if subtype == "CONTROLLER" and protective_cover_hit and not protective_cover_included:
             return False, "protection, pas manette"
-        if subtype == "CONTROLLER" and any(
-                term_present(title, word) for word in ("dock", "chargeur", "station de charge")):
-            return False, "chargeur, pas manette"
+        if subtype == "CONTROLLER":
+            holder = [word for word in CONTROLLER_HOLDER_TERMS if term_present(title, word)]
+            included = any(term_present(title, marker) for marker in (
+                "avec support", "avec socle", "+ support", "with stand", "met houder",
+                "con soporte", "con supporto", "manette avec",
+            ))
+            if holder and not included:
+                return False, f"support ou station de charge ({holder[0]}), pas manette"
         if subtype == "DOCK" and any(
                 term_present(title, word) for word in ("câble", "cable", "chargeur", "adaptateur")):
             return False, "câble, pas dock"
@@ -2031,6 +2077,88 @@ async def catalog_items(query, price_to, base_url, limiter, session, headers,
         stats["catalog_seconds"] = stats.get("catalog_seconds", 0) + time.perf_counter() - started
 
 # ---------- Scan principal ----------
+# Supports, socles et stations de charge de manette (relevés en réel le
+# 18/12/2026 : « Suporte para comando », « Halter », « Base ricarica »…).
+CONTROLLER_HOLDER_TERMS = (
+    "dock", "chargeur", "station de charge", "station", "socle", "support", "supports",
+    "presentoir", "présentoir", "suporte", "soporte", "supporto", "porta controller",
+    "porta joystick", "porta comando", "porta mando", "halter", "halterung", "houder",
+    "standaard", "stand", "base", "base de charge", "base di ricarica", "base ricarica",
+    "ricarica", "carica", "charging", "charger", "cargador", "carregador", "expositor",
+    "display", "wandhalterung", "3d gedruckt", "impression 3d", "imprimé 3d", "3d printed",
+)   # Coques et housses ont leur propre règle (PROTECTIVE_COVER_TERMS), qui gère « avec ».
+
+
+def wrong_listing_kind(kind, product_type):
+    """Boîte vide et « pour pièces » ne sont jamais le produit cherché ; un
+    accessoire seul ne l'est pas quand on cherche une console ou un appareil,
+    mais il l'est quand le produit cherché EST l'accessoire (manette…)."""
+    if kind in (KIND_EMPTY_BOX, KIND_PARTS):
+        return True
+    return kind == KIND_ACCESSORY and str(product_type or "").upper() != "ACCESSORY"
+
+
+async def enrich_with_details(rows, reader, limiter, cfg, stats):
+    """Lit la page complète des meilleures annonces (description, état Vinted,
+    photos, note du vendeur) et refait l'analyse avec ces preuves.
+
+    Une annonce qui s'avère être une boîte vide, un accessoire, en panne,
+    déjà vendue ou réservée est retirée ; les contradictions deviennent des
+    doutes visibles. Budget limité (``detail_reads_per_cycle``) pour ne pas
+    déclencher le freinage de Vinted.
+    """
+    budget = int(cfg.get("detail_reads_per_cycle", 0) or 0)
+    if not budget or not rows:
+        return
+    ordered = sorted(rows, key=lambda r: (bool(r.get("_lead")), -float(r.get("valeur") or 0)))
+    for row in ordered[:budget]:
+        if reader.stopped:
+            break
+        status, page = await reader.item_page(row["item_id"], limiter)
+        if not status:
+            continue
+        details = parse_item_page(page, status)
+        stats["details_read"] = stats.get("details_read", 0) + 1
+        if details["statut"] in ("vendue", "reservee", "retiree"):
+            row["_drop"] = f"annonce {details['statut']}"
+            continue
+        analysis = analyse_listing(
+            row["title"], details["description"] or "", details["etat"],
+            details["nb_photos"], product=row.get("model"),
+            photo_condition=row.get("photo_condition"), photo_risk=row.get("photo_risk", ""),
+        )
+        kind = analysis["type"]["valeur"]
+        state = analysis["fonctionnement"]["valeur"]
+        if wrong_listing_kind(kind, row.get("_product_type")) or state == STATE_BROKEN:
+            evidence = (analysis["type"]["preuves"] or analysis["fonctionnement"]["preuves"] or [{}])[0]
+            row["_drop"] = (f"{analysis['type']['libelle']} / {analysis['fonctionnement']['libelle']}"
+                            f" — « {evidence.get('extrait', '')} »")
+            continue
+        row["analyse"] = json.dumps(analysis, ensure_ascii=False)
+        row["solidite"] = analysis["solidite"]
+        row["type_annonce"] = kind
+        row["fonctionnement"] = state
+        row["doutes"] = " | ".join(analysis["doutes"])
+        row["description_lue"] = True
+        row["valeur"] = opportunity_value(max(float(row.get("margin_low") or 0), 0),
+                                          analysis["solidite"], float(row.get("delai_jours") or 21))
+        if details["note_vendeur"] is not None:
+            row["seller_rating"] = details["note_vendeur"]
+        if details["age_heures"] is not None:
+            # « Il y a 3 heures » sur la page : plus sûr que l'estimation par numéro.
+            row["age_minutes"] = max(int(row.get("age_minutes") or 0),
+                                     int(details["age_heures"] * 60))
+        if analysis["doutes"]:
+            row["risk"] = "; ".join(filter(None, [row.get("risk"), "DOUTE : " + analysis["doutes"][0]]))
+    kept = [row for row in rows if not row.get("_drop")]
+    for row in rows:
+        if row.get("_drop"):
+            stats["dropped_after_details"] = stats.get("dropped_after_details", 0) + 1
+            LOGGER.info("  X Écartée après lecture de l'annonce | %s | %s",
+                        row["title"][:50], row["_drop"])
+    rows[:] = kept
+
+
 def match_listing(title, price, cfg, search=None, item_text="",
                   rule_index=None, reference_catalog=None,
                   device_catalog=None):
@@ -2080,7 +2208,8 @@ async def scan_search(search, cfg, blacklist, seen_ids, seen_meta,
                       rule_index=None, price_history=None, api_budget=None,
                       reference_catalog=None, device_catalog=None,
                       cycle_claimed_ids=None, claimed_lock=None,
-                      search_metrics=None, velocity=None):
+                      search_metrics=None, velocity=None,
+                      comparables=None, discoveries=None):
     query = search["query"]
     name = search.get("name", query)
     LOGGER.info(f"\n[API-TEST] {name} → {query}")
@@ -2120,6 +2249,11 @@ async def scan_search(search, cfg, blacklist, seen_ids, seen_meta,
                 page, last_age * 60,
             )
             break
+    if comparables is not None:
+        # Toute annonce lue sert de point de comparaison pour le radar.
+        for item in items:
+            comparables.add(item.get("id"), item.get("title", ""),
+                            _positive_price(item.get("price")), query=query)
     if velocity is not None and items:
         # Lecture complète « plus récent d'abord », avant tout dédoublonnage :
         # elle signale les annonces DISPARUES (statut inconnu, à vérifier).
@@ -2203,12 +2337,20 @@ async def scan_search(search, cfg, blacklist, seen_ids, seen_meta,
             age = float(cfg.get("max_listing_age_hours", 0.5))
         stats["age_known"] += 1
         price_drop_max_age = float(cfg.get("price_drop_max_age_hours", 168))
+        # Au-delà de la fenêtre « snipe » (30 min), une annonce rentable n'est
+        # plus jetée : jusqu'à lead_max_age_hours elle devient une « Piste »,
+        # affichée dans l'interface mais sans notification immédiate.
+        lead_window = float(cfg.get("lead_max_age_hours", 0) or 0)
+        is_lead = False
         if (age > float(cfg.get("max_listing_age_hours", 0.5)) and
                 not (is_price_drop and age <= price_drop_max_age)):
-            stats["rejected_old"] += 1
-            LOGGER.debug("  X Âge | %.1fh", age)
-            mark_seen(seen_ids, search_seen_key(search, item_id), seen_meta)
-            continue
+            if lead_window and age <= lead_window:
+                is_lead = True
+            else:
+                stats["rejected_old"] += 1
+                LOGGER.debug("  X Âge | %.1fh", age)
+                mark_seen(seen_ids, search_seen_key(search, item_id), seen_meta)
+                continue
 
         # 2. Vérifier vu (sauf si baisse de prix, simplifié ici)
         if item_already_seen(seen_ids, search, item_id) and not is_price_drop:
@@ -2260,6 +2402,23 @@ async def scan_search(search, cfg, blacklist, seen_ids, seen_meta,
             if match_reason:
                 LOGGER.debug("  X Type | %s | %s", match_reason, title[:60])
                 mark_seen(seen_ids, search_seen_key(search, item_id), seen_meta)
+            elif comparables is not None and discoveries is not None:
+                # Produit hors liste : comparé aux annonces semblables. Une
+                # « Découverte » n'est jamais une affaire validée.
+                found = comparables.evaluate(item_id, title, price)
+                if found:
+                    stats["discoveries"] = stats.get("discoveries", 0) + 1
+                    discoveries.append({
+                        **found, "id": item_id, "title": title, "prix": price,
+                        "url": f"{base_url}/items/{item_id}",
+                        "image": (item.get("photo") or {}).get("url", ""),
+                        "age_minutes": int(round(age * 60)),
+                        "recherche": query, "pool": search.get("_search_pool", ""),
+                        "time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                    })
+                    LOGGER.info("  ? DÉCOUVERTE | %s | %.2f EUR | %s",
+                                title[:58], price, describe_discovery(found))
+                    mark_seen(seen_ids, search_seen_key(search, item_id), seen_meta)
             continue
 
         category = matched_search.get("category", "")
@@ -2275,19 +2434,45 @@ async def scan_search(search, cfg, blacklist, seen_ids, seen_meta,
             matched_search, matched_rule, title, blacklist,
         )
 
-        # 6. Scoring avec catalogue
+        # 6. Analyse de l'annonce (titre ; la description est lue plus tard
+        # pour les meilleurs candidats) et groupe comparable.
+        analysis = analyse_listing(title, item.get("status_message", ""), product=product_key)
+        kind = analysis["type"]["valeur"]
+        if wrong_listing_kind(kind, product_type):
+            stats["rejected_rule"] += 1
+            LOGGER.debug("  X Type d'annonce %s | %s", kind, title[:60])
+            mark_seen(seen_ids, search_seen_key(search, item_id), seen_meta)
+            continue
+
+        # 7. Scoring avec catalogue
         total, resale_low, resale_high, margin_low, margin_high, roi_low = score_candidate(matched_rule, price, cfg)
         if margin_low is None:
             stats["rejected_profit"] += 1
             continue
+        if kind == KIND_ALONE and product_type == "CONSOLE":
+            # La référence de revente vaut pour une console complète.
+            factor = float(cfg.get("resale_factor_console_alone", 0.85))
+            margin_low = round(margin_low - resale_low * (1 - factor), 2)
+            margin_high = round(margin_high - float(resale_high) * (1 - factor), 2)
+            roi_low = round(margin_low / total * 100, 1) if total else 0
         ref_price = float(matched_rule.get("market_avg", resale_low))
         min_margin = matched_rule.get("min_margin", cfg.get("min_margin", 25))
         min_roi = matched_rule.get("min_roi_pct", cfg.get("min_roi_pct", 20))
         strict_profit = margin_low >= float(min_margin) and roi_low >= float(min_roi)
+        ceiling = max_offer_price(matched_rule, cfg)
+        if kind == KIND_ALONE and product_type == "CONSOLE" and ceiling is not None:
+            ceiling = max(0, int(ceiling - resale_low * (1 - factor)))
+        lead_status = "PISTE" if is_lead else "AFFAIRE"
         if (margin_low < float(cfg.get("candidate_min_margin", 8)) or
                 roi_low < float(cfg.get("candidate_min_roi_pct", 20))):
-            stats["rejected_profit"] += 1
-            continue
+            # Un peu trop cher : piste « À négocier » avec le prix à proposer,
+            # au lieu de disparaître.
+            negotiate = float(cfg.get("negotiate_max_ratio", 0) or 0)
+            if negotiate and ceiling and price <= ceiling * negotiate:
+                lead_status, is_lead = "A_NEGOCIER", True
+            else:
+                stats["rejected_profit"] += 1
+                continue
 
         # Le catalogue fournit déjà prix, vues, favoris, vendeur et photo.
         # L'endpoint détail public temporise/échoue sur GitHub Actions : ne pas
@@ -2313,9 +2498,11 @@ async def scan_search(search, cfg, blacklist, seen_ids, seen_meta,
             len(filter_risks) * float(cfg.get("soft_risk_penalty", 0.35)),
         )
         score = round(max(1.0, score), 1)
-        if score < float(cfg.get("min_candidate_score", 5)):
+        if score < float(cfg.get("min_candidate_score", 5)) and lead_status != "A_NEGOCIER":
             stats["rejected_score"] += 1
             continue
+        resale_days = estimated_resale_days(speed, matched_rule.get("demand_score"))
+        value = opportunity_value(max(margin_low, 0), analysis["solidite"], resale_days)
 
         # 9. Alerte
         size = "?"
@@ -2390,19 +2577,32 @@ async def scan_search(search, cfg, blacklist, seen_ids, seen_meta,
             ))),
             "url": f"{base_url}/items/{item_id}",
             "item_id": item_id,
-            "max_offer": max_offer_price(matched_rule, cfg),
+            "max_offer": ceiling,
             "fast_sale_rate": speed["fast_rate"] if speed else "",
             "fast_sale_samples": speed["samples"] if speed else "",
             "fast_sale_price": (speed or {}).get("fast_price") or "",
+            "statut": lead_status,
+            "type_annonce": kind,
+            "fonctionnement": analysis["fonctionnement"]["valeur"],
+            "solidite": analysis["solidite"],
+            "delai_jours": resale_days,
+            "valeur": value,
+            "doutes": " | ".join(analysis["doutes"]),
+            "analyse": json.dumps(analysis, ensure_ascii=False),
             "_seen_key": search_seen_key(search, item_id),
             "_source_query": query,
+            "_lead": is_lead,
+            "_matched_rule": matched_rule,
+            "_product_type": product_type,
         }
 
         alerts.append(row)
-        stats["candidates"] += 1
+        stats["leads" if is_lead else "candidates"] = (
+            stats.get("leads" if is_lead else "candidates", 0) + 1)
         LOGGER.info(
-            "  + CANDIDAT %s/10 | %s | %s | %.2f EUR | marge +%.2f EUR",
-            score, freshness_label(age, cfg), title[:58], price, margin_low,
+            "  + %s %s/10 | %s | %s | %.2f EUR | marge +%.2f EUR | valeur %.1f",
+            {"AFFAIRE": "CANDIDAT", "PISTE": "PISTE", "A_NEGOCIER": "À NÉGOCIER"}[lead_status],
+            score, freshness_label(age, cfg), title[:58], price, margin_low, value,
         )
 
     if search_metrics is not None:
@@ -2638,6 +2838,30 @@ async def main_async():
             all_searches, cfg, cursor=scan_cursor, persist_cursor=False,
             search_history=search_history,
         )
+        # Exploration hors liste : quelques créneaux réservés à chaque passage,
+        # d'abord pour les thèmes que le radar connaît le moins.
+        comparables = ComparableIndex(
+            COMPARABLES_PATH,
+            min_comparables=cfg.get("discovery_min_comparables", 6),
+            max_ratio=cfg.get("discovery_max_price_ratio", 0.55),
+            min_gap=cfg.get("discovery_min_gap_eur", 15),
+        )
+        planner = ExplorationPlanner(EXPLORATION_PATH)
+        exploration_queries = planner.pick(
+            cfg.get("exploration_queries", DEFAULT_EXPLORATION_QUERIES),
+            int(cfg.get("exploration_searches_per_run", 2)), comparables,
+        )
+        for exploration_query in exploration_queries:
+            planner.mark(exploration_query)
+            searches.append({
+                "name": f"EXPLORATION - {exploration_query}",
+                "query": exploration_query, "category": "EXPLORATION",
+                "rules": [], "_search_pool": "exploration", "max_pages": 1,
+            })
+        if exploration_queries:
+            LOGGER.info("Exploration hors liste | %s | radar : %s annonces de comparaison",
+                        ", ".join(exploration_queries), len(comparables))
+        discoveries = []
         max_catalog_items = int(cfg.get("max_catalog_items_per_run", 50))
         per_search = max(1, max_catalog_items // max(1, len(searches)))
         cfg["max_items_per_search"] = min(
@@ -2687,7 +2911,9 @@ async def main_async():
                     rows = await scan_search(
                         search, cfg, blacklist, seen_ids, seen_meta,
                         limiter, session, base_url, headers, stats,
-                        rule_index=rule_index if discovery_mode else None,
+                        rule_index=rule_index if (
+                            discovery_mode or search.get("_search_pool") == "exploration"
+                        ) else None,
                         price_history=price_history,
                         api_budget=api_budget,
                         reference_catalog=reference_catalog,
@@ -2696,6 +2922,8 @@ async def main_async():
                         claimed_lock=claimed_lock,
                         search_metrics=search_metrics,
                         velocity=velocity,
+                        comparables=comparables,
+                        discoveries=discoveries,
                     )
                     stats["searches_completed"] += 1
                     return rows
@@ -2739,6 +2967,11 @@ async def main_async():
         candidates = sorted(
             best_by_item.values(), key=candidate_rank, reverse=True,
         )
+        # Les meilleures annonces sont relues EN ENTIER (description, état
+        # Vinted, photos, note du vendeur) avant d'être montrées.
+        await enrich_with_details(candidates, reader, limiter, cfg, stats)
+        leads = [row for row in candidates if row.get("_lead")]
+        candidates = [row for row in candidates if not row.get("_lead")]
 
         photo_summary = {
             "analysed": 0, "failed": 0, "flagged": 0, "model_used": False,
@@ -2810,6 +3043,19 @@ async def main_async():
 
         total_alerts = len(selected)
 
+        # Pistes : affichées dans l'interface, sans notification immédiate.
+        if leads:
+            with LEADS_PATH.open("a", encoding="utf-8") as handle:
+                for row in leads:
+                    handle.write(json.dumps(
+                        {k: v for k, v in row.items() if not k.startswith("_")},
+                        ensure_ascii=False, default=str) + "\n")
+                    mark_seen(seen_ids, row["_seen_key"], seen_meta)
+            LOGGER.info("Pistes | %s à négocier | %s publiées il y a plus de %s min",
+                        sum(1 for r in leads if r.get("statut") == "A_NEGOCIER"),
+                        sum(1 for r in leads if r.get("statut") == "PISTE"),
+                        int(float(cfg.get("max_listing_age_hours", 0.5)) * 60))
+
         # Une disparition n'est pas une vente : on lit la page de quelques
         # annonces disparues pour connaître leur vrai statut.
         confirmed = {}
@@ -2821,6 +3067,14 @@ async def main_async():
                 confirmed[status] = confirmed.get(status, 0) + 1
         state_started = time.perf_counter()
         velocity.save()
+        comparables.save()
+        planner.save()
+        if discoveries:
+            with DISCOVERIES_PATH.open("a", encoding="utf-8") as handle:
+                for row in discoveries:
+                    handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+            LOGGER.info("Découvertes | %s produit(s) hors liste nettement sous le prix "
+                        "d'annonces semblables (non validés)", len(discoveries))
         if stats.get("vanished_listings") or confirmed:
             LOGGER.info(
                 "Disparitions | %s annonces disparues (statut inconnu) | pages vérifiées : "

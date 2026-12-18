@@ -154,6 +154,7 @@
   .ceiling.ok b { color: var(--accent); }
   .ceiling.over b { color: var(--warn); }
   .breakdown { font-size: 11px; color: var(--muted); }
+  .badge.disc { background: var(--blue); color: #021226; }
   .badge.r-AFFAIRE { background: var(--accent); color: var(--accent-ink); }
   .badge.r-A_NEGOCIER { background: var(--hot); color: #2b0e00; }
   .badge.r-A_VERIFIER { background: var(--warn); color: #2b1d00; }
@@ -181,6 +182,7 @@
     <button data-tab="repair">À réparer</button>
     <button data-tab="scalp">Scalper un article</button>
     <button data-tab="speed">Vitesse de vente</button>
+    <button data-tab="learn">Apprentissage</button>
     <button data-tab="engine">Moteur</button>
   </nav>
   <div class="kpis">
@@ -201,6 +203,8 @@
         <option value="scanner">Scanner général</option>
         <option value="scalp">Scalp d'articles</option>
         <option value="repair">À réparer</option>
+        <option value="lead">Pistes (à négocier, moins fraîches)</option>
+        <option value="discovery">Découvertes (hors liste)</option>
       </select>
       <select id="f-sort">
         <option value="rank">Meilleures d'abord</option>
@@ -324,6 +328,40 @@
   </section>
 
   <!-- ======================= MOTEUR ======================= -->
+  <section id="learn">
+    <div class="two">
+      <div class="panel">
+        <h2>Ce que le bot a appris</h2>
+        <div id="learn-stats" class="hint"></div>
+        <div class="toolbar" style="margin:14px 0 0">
+          <button class="btn primary" id="learn-train">Réentraîner et comparer</button>
+        </div>
+        <p class="hint">Sur chaque carte, choisis une <b>décision</b> (bonne piste, mauvais modèle, panne trop risquée,
+          marge insuffisante, déjà vendue) ou <b>« J'ai acheté… »</b> pour noter le coût réel, puis le prix de revente
+          et le délai. Une annonce simplement disparue n'apprend rien au bot : son statut reste inconnu.</p>
+      </div>
+      <div class="panel">
+        <h2>Banc d'essai : le nouveau tri est-il meilleur ?</h2>
+        <p class="hint" style="margin-top:0">Le bot apprend sur tes décisions anciennes, puis rejoue les plus récentes
+          (30 %, jamais vues à l'apprentissage). Score : opportunités encore disponibles et réellement rentables
+          dans les 10 premières de chaque journée. Le nouveau tri n'est utilisé que s'il gagne nettement.</p>
+        <div id="learn-report"></div>
+      </div>
+    </div>
+    <div class="panel" style="margin-top:16px">
+      <h2>Annonces que le bot aurait dû trouver</h2>
+      <p class="hint" style="margin-top:0">Tu as trouvé une bonne annonce avant le bot ? Colle son lien : il la lit en
+        entier, la fait passer par chacune de ses étapes et te dit où et pourquoi il l'a ratée. Elle devient aussi une
+        « bonne piste » pour son apprentissage.</p>
+      <form id="missed-form" class="toolbar" style="margin:0 0 12px">
+        <input name="lien" required placeholder="https://www.vinted.be/items/…" style="flex:2;min-width:220px">
+        <input name="note" placeholder="Pourquoi c'est intéressant (optionnel)" style="flex:2;min-width:180px">
+        <button class="btn primary" type="submit">Analyser</button>
+      </form>
+      <div id="missed-list" class="grid"></div>
+    </div>
+  </section>
+
   <section id="engine">
     <div class="two">
       <div class="panel">
@@ -379,6 +417,8 @@ function el(tag, attrs = {}, ...children) {
   }
   return node;
 }
+// replaceChildren affiche « null » pour un élément absent : on les retire.
+const setChildren = (node, ...kids) => node.replaceChildren(...kids.flat().filter(k => k !== null && k !== undefined && k !== false));
 const eur = (v, d = 2) => v === null || v === undefined || isNaN(v) ? "–" : `${Number(v).toFixed(d).replace(".", ",")} €`;
 const pct = v => `${Math.round(v * 100)} %`;
 const safeUrl = u => /^https:\/\/[^\s"'<>]+$/.test(u || "") ? u : null;
@@ -425,9 +465,58 @@ for (const id of ["f-fast", "f-sound", "f-notif"]) {
 ["f-q", "f-src", "f-sort"].forEach(id => $("#" + id).addEventListener("input", renderFeed));
 
 function isFast(a) { return a.fast_rate !== null && a.fast_samples >= 3 && a.fast_rate >= 0.5; }
-function rank(a) {
+function baselineRank(a) {
+  // Marge prudente × solidité des preuves ÷ délai de revente, quand c'est connu.
+  if (a.valeur !== null && a.valeur !== undefined) return a.valeur * 10 + (a.score || 5) * 20;
   return (a.score || 5) * 100 + Math.min(a.margin || 0, 200) + (a.fast_samples >= 3 ? (a.fast_rate || 0) * 250 : 0)
     + (a.zone === "SUPER_JACKPOT" ? 75 : a.zone === "JACKPOT" ? 35 : 0);
+}
+function rank(a) {
+  // Tri appris : utilisé seulement s'il a battu le tri actuel au banc d'essai.
+  if (state.data && state.data.learned_sort && a.learned !== null && a.learned !== undefined)
+    return a.learned * 10000 + baselineRank(a) / 100;
+  return baselineRank(a);
+}
+
+const MOTIFS = {bonne_piste: "Bonne piste", mauvais_modele: "Mauvais modèle", panne_risquee: "Panne trop risquée",
+                marge_insuffisante: "Marge insuffisante", deja_vendue: "Annonce déjà vendue"};
+const CARD_FIELDS = ["source", "title", "price", "cost", "margin", "roi", "resale", "score", "type", "product",
+  "zone", "age", "fast_rate", "fast_samples", "max_offer", "parts", "repair_status", "ratio", "comparables", "time", "url",
+  "statut", "solidite", "valeur", "delai", "doutes"];
+function cardSnapshot(a) { return Object.fromEntries(CARD_FIELDS.filter(k => a[k] !== null && a[k] !== undefined && a[k] !== "").map(k => [k, a[k]])); }
+
+async function decide(a, motif) {
+  try {
+    await api("/api/decision", {id: a.id, motif, card: cardSnapshot(a)});
+    a.decision = motif; toast(`Noté : ${MOTIFS[motif]}`); renderFeed(); renderRepairs();
+  } catch (e) { toast(e.message); }
+}
+
+function purchaseDialog(a) {
+  const close = () => box.remove();
+  const input = (name, label, hint) => el("label", {class: "f"}, label,
+    el("input", {name, type: "number", min: 0, step: "0.01", placeholder: hint}));
+  const form = el("form", {class: "panel", style: "max-width:380px;width:92vw"},
+    el("h2", {}, "J'ai acheté cette annonce"),
+    el("div", {class: "hint", style: "margin-bottom:10px"}, a.title),
+    el("div", {style: "display:grid;gap:10px"},
+      input("cout_reel", "Coût réel total (€) : achat + frais + pièces", `ex. ${Math.round((a.price || 0) * 1.1)}`),
+      input("revente_finale", "Prix final de revente (€) — plus tard si pas encore vendu", "à remplir à la revente"),
+      input("delai_jours", "Délai de revente (jours)", "ex. 4")),
+    el("div", {class: "toolbar", style: "margin:14px 0 0;justify-content:flex-end"},
+      el("button", {class: "btn", type: "button", onclick: close}, "Annuler"),
+      el("button", {class: "btn primary", type: "submit"}, "Enregistrer")));
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    const f = new FormData(form), body = {id: a.id, card: cardSnapshot(a)};
+    for (const k of ["cout_reel", "revente_finale", "delai_jours"]) if (f.get(k)) body[k] = f.get(k);
+    try { await api("/api/purchase", body); a.decision = "achat"; toast("Achat enregistré"); close(); renderFeed(); }
+    catch (err) { toast(err.message); }
+  });
+  const box = el("div", {style: "position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:20",
+    onclick: e => { if (e.target === box) close(); }}, form);
+  document.body.append(box);
+  form.querySelector("input").focus();
 }
 
 function ceilingBox(a) {
@@ -444,6 +533,30 @@ function ceilingBox(a) {
     el("div", {class: "breakdown"}, parts.join(" − ")));
 }
 
+function analysisBox(a) {
+  const an = a.analysis;
+  if (!an) return null;
+  const quote = fact => (fact && fact.preuves && fact.preuves[0])
+    ? ` — « ${fact.preuves[0].extrait} » (${fact.preuves[0].source})` : "";
+  const stateColor = {teste_ok: "var(--accent)", non_teste: "var(--warn)", hs: "var(--bad)"}[an.fonctionnement.valeur] || "var(--muted)";
+  const line = (label, value, fact, color) => el("div", {class: "breakdown", style: "margin-top:3px"},
+    el("b", {style: color ? `color:${color}` : ""}, `${label} : ${value}`), quote(fact));
+  return el("details", {style: "margin-top:2px"},
+    el("summary", {class: "meta", style: "cursor:pointer;list-style:none"},
+      el("span", {style: `color:${stateColor};font-weight:600`}, an.fonctionnement.libelle),
+      el("span", {}, an.type.libelle),
+      el("span", {}, `preuves ${Math.round((a.solidite ?? an.solidite) * 100)} %`),
+      a.delai != null ? el("span", {}, `revente ~${a.delai} j`) : null,
+      el("span", {}, a.description_lue ? "description lue" : "titre seul")),
+    line("Fonctionnement", an.fonctionnement.libelle, an.fonctionnement, stateColor),
+    line("Type d'annonce", an.type.libelle, an.type),
+    an.quantite.valeur > 1 ? line("Quantité", an.quantite.valeur, an.quantite) : null,
+    an.etat.valeur ? line("État Vinted", an.etat.valeur, null) : null,
+    an.accessoires.length ? el("div", {class: "breakdown", style: "margin-top:3px"},
+      el("b", {}, "Inclus : "), an.accessoires.map(x => x.valeur).join(", ")) : null,
+    ...(an.doutes || []).map(d => el("div", {class: "risk", style: "margin-top:3px"}, "Doute : " + d)));
+}
+
 function offerText(a) {
   // Jamais au-dessus du prix plafond : sinon la marge n'y est plus.
   const target = Math.floor((a.price || 0) * 0.9);
@@ -456,22 +569,24 @@ function card(a, isNew) {
   const img = safeUrl(a.image);
   const url = safeUrl(a.url);
   const repairLabel = {AFFAIRE: "Affaire à réparer", A_NEGOCIER: "À négocier", A_VERIFIER: "À vérifier"};
+  const leadLabel = {A_NEGOCIER: "À négocier", PISTE: `Piste · publiée il y a ${a.age != null ? Math.round(a.age / 60 * 10) / 10 : "?"} h`};
   const badges = el("div", {class: "badges"},
     a.repair_status ? el("span", {class: "badge r-" + a.repair_status}, repairLabel[a.repair_status] || a.repair_status) : null,
+    a.source === "lead" && leadLabel[a.statut] ? el("span", {class: "badge r-" + (a.statut === "A_NEGOCIER" ? "A_NEGOCIER" : "A_VERIFIER")}, leadLabel[a.statut]) : null,
+    a.doutes ? el("span", {class: "badge sus"}, "Doute") : null,
     a.score ? el("span", {class: "badge score"}, `${a.score}/10`) : null,
     isFast(a) ? el("span", {class: "badge fast"}, `⚡ ${pct(a.fast_rate)} partent < 30 min`) : null,
     a.zone === "SUPER_JACKPOT" || a.zone === "JACKPOT" ? el("span", {class: "badge jack"}, a.zone.replace("_", " ")) : null,
     a.zone === "SUSPECT" ? el("span", {class: "badge sus"}, "À vérifier") : null,
+    a.zone === "DECOUVERTE" ? el("span", {class: "badge disc"}, `Découverte · ${Math.round((a.ratio || 0) * 100)} % du prix habituel`) : null,
     el("span", {class: "badge"}, a.source === "scalp" ? `Scalp · ${a.product}` : (a.product || a.type)),
   );
-  const rated = state.rated[a.id];
-  const rate = good => async () => {
-    try {
-      const r = await api("/api/feedback", {...a, good});
-      state.rated[a.id] = good ? "up" : "down"; renderFeed();
-      toast(r.saved ? (good ? "Noté comme bonne affaire" : "Noté comme faux positif") : "Déjà noté");
-    } catch (e) { toast(e.message); }
-  };
+  const decided = a.decision;
+  const decisionSelect = el("select", {class: "btn small", title: "Ta décision : le bot apprend de tes motifs",
+      onchange: e => { const v = e.target.value; if (v === "achat") { e.target.value = ""; purchaseDialog(a); } else if (v) decide(a, v); }},
+    el("option", {value: ""}, decided ? (MOTIFS[decided] || "Acheté") + " ✓" : "Décision…"),
+    ...Object.entries(MOTIFS).map(([k, label]) => el("option", {value: k}, label)),
+    el("option", {value: "achat"}, "J'ai acheté…"));
   return el("div", {class: "card" + (isNew ? " new" : "")},
     img ? el("div", {class: "img", style: `background-image:url("${img}")`}, badges)
         : el("div", {class: "img none"}, badges, "pas de photo"),
@@ -489,6 +604,8 @@ function card(a, isNew) {
         a.age !== null ? el("span", {}, `publiée il y a ${Math.round(a.age)} min`) : null,
         el("span", {}, ago(a.time)),
       ),
+      (a.source === "discovery" || a.source === "repair") && a.reason ? el("div", {class: "breakdown"}, a.reason) : null,
+      analysisBox(a),
       a.risk ? el("div", {class: "risk"}, "⚠ " + a.risk) : null,
     ),
     el("div", {class: "actions"},
@@ -496,8 +613,7 @@ function card(a, isNew) {
                      title: "Ouvre l'annonce : il ne reste qu'à cliquer « Acheter » sur Vinted"}, "Acheter ↗") : null,
       el("button", {class: "btn small", title: "Copier un message d'offre à -10 %",
         onclick: () => navigator.clipboard.writeText(offerText(a)).then(() => toast("Message d'offre copié"))}, "Offre"),
-      el("button", {class: "btn small", title: "Bonne affaire", disabled: !!rated, onclick: rate(true)}, rated === "up" ? "✓" : "👍"),
-      el("button", {class: "btn small", title: "Faux positif : le bot s'en servira pour progresser", disabled: !!rated, onclick: rate(false)}, rated === "down" ? "✓" : "👎"),
+      decisionSelect,
     ),
   );
 }
@@ -505,8 +621,82 @@ function card(a, isNew) {
 function allDeals() {
   if (!state.data) return [];
   return [...state.data.alerts, ...state.data.finds,
-          ...(state.data.repairs || []).filter(r => r.repair_status !== "A_VERIFIER")];
+          ...(state.data.repairs || []).filter(r => r.repair_status !== "A_VERIFIER"),
+          ...(state.data.discoveries || []), ...(state.data.leads || [])];
 }
+
+// ---------------------------------------------------------------- apprentissage
+async function loadLearning() {
+  try {
+    const r = await api("/api/learning"), rep = r.rapport;
+    const motifs = rep && rep.motifs ? Object.entries(rep.motifs).map(([k, n]) => `${MOTIFS[k] || (k === "achat" ? "Achats revendus" : k)} : ${n}`).join(" · ") : "";
+    setChildren($("#learn-stats"),
+      el("div", {}, `${r.decisions} décision(s) · ${r.achats} achat(s), dont ${r.reventes} revendu(s)`
+        + (r.reventes ? ` · bénéfice réel total ${eur(r.profit_total, 0)} · délai moyen ${r.delai_moyen} j` : "")),
+      motifs ? el("div", {style: "margin-top:6px"}, motifs) : null,
+      el("div", {style: "margin-top:6px"}, `Il faut ${r.min_exemples} annonces jugées dont ${r.min_positifs} bonnes pistes ou achats rentables pour apprendre.`));
+    renderReport(rep);
+  } catch (e) { toast(e.message); }
+}
+function renderReport(rep) {
+  if (!rep) { $("#learn-report").replaceChildren(el("div", {class: "muted"}, "Pas encore évalué : clique « Réentraîner et comparer ».")); return; }
+  const row = (label, v, extra) => el("tr", {}, el("td", {}, label),
+    el("td", {style: "font-weight:700"}, v ? `${v.touches}` : "–"),
+    el("td", {}, v ? (extra || `${v.places} places, ${v.journees} jour(s)`) : "–"));
+  setChildren($("#learn-report"),
+    el("div", {class: rep.actif ? "margin" : "risk", style: "margin-bottom:10px"}, rep.raison),
+    rep.ancien ? el("table", {},
+      el("thead", {}, el("tr", {}, el("th", {}, "Classement"), el("th", {}, "Opportunités top 10"), el("th", {}, ""))),
+      el("tbody", {},
+        row("Tri actuel", rep.ancien),
+        row("Nouveau tri appris", rep.nouveau))) : null,
+    rep.test ? el("div", {class: "hint", style: "margin-top:8px"},
+      `Appris sur ${rep.entrainement} annonces, testé sur ${rep.test} autres (${rep.opportunites_test} vraies opportunités).`) : null);
+}
+$("#learn-train").onclick = async () => {
+  try { const rep = await api("/api/learning/train", {}); renderReport(rep); toast(rep.actif ? "Nouveau tri activé" : "Tri actuel conservé"); loadLearning(); refresh(); }
+  catch (e) { toast(e.message); }
+};
+// ---------------------------------------------------------------- annonces manquées
+async function loadMissed() {
+  try {
+    const r = await api("/api/missed");
+    setChildren($("#missed-list"), r.manquees.length ? r.manquees.map(missedCard)
+      : el("div", {class: "empty", style: "grid-column:1/-1"}, "Aucune annonce manquée signalée pour l'instant."));
+  } catch (e) { toast(e.message); }
+}
+function missedCard(m) {
+  const img = safeUrl(m.image), url = safeUrl(m.url), ok = m.verdict === "Aucun blocage trouvé";
+  return el("div", {class: "card"},
+    img ? el("div", {class: "img", style: `background-image:url("${img}");height:120px`},
+      el("div", {class: "badges"}, el("span", {class: "badge " + (ok ? "score" : "sus")}, ok ? "Plus de blocage" : `Ratée : ${m.verdict}`)))
+        : null,
+    el("div", {class: "body"},
+      el("div", {class: "title"}, m.titre || `Annonce ${m.item_id}`),
+      el("div", {class: "prices"}, el("span", {class: "price"}, eur(m.prix)),
+        m.plafond != null ? el("span", {class: "muted"}, `plafond ${eur(m.plafond, 0)}`) : null),
+      el("div", {class: ok ? "margin" : "risk"}, m.explication),
+      m.suggestion ? el("div", {class: "breakdown"}, "À faire : " + m.suggestion) : null,
+      el("details", {}, el("summary", {class: "muted", style: "cursor:pointer"}, "Toutes les étapes"),
+        ...(m.etapes || []).map(s => el("div", {class: "breakdown", style: "margin-top:4px"},
+          el("b", {style: `color:${s.ok ? "var(--accent)" : "var(--bad)"}`}, s.ok ? "✓ " : "✗ "), `${s.etape} — ${s.detail}`))),
+      m.note ? el("div", {class: "hint"}, "Ta note : " + m.note) : null),
+    url ? el("div", {class: "actions"}, el("a", {class: "btn small buy", href: url, target: "_blank", rel: "noopener noreferrer"}, "Voir l'annonce ↗")) : null);
+}
+$("#missed-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  const job = await startJob({kind: "missed", lien: f.get("lien"), note: f.get("note")});
+  if (!job) return;
+  e.target.reset();
+  document.querySelector('nav button[data-tab="learn"]').click();
+  toast("Analyse lancée : le diagnostic s'affiche dans une minute environ");
+  const timer = setInterval(async () => {
+    const r = await api(`/api/jobs/${job.id}`).catch(() => null);
+    if (r && !r.job.running) { clearInterval(timer); loadMissed(); loadLearning(); }
+  }, 3000);
+});
+document.querySelector('nav button[data-tab="learn"]').addEventListener("click", () => { loadLearning(); loadMissed(); });
 
 // ---------------------------------------------------------------- à réparer
 function renderRepairs() {

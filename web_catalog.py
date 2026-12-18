@@ -246,13 +246,12 @@ class WebCatalog:
             if self.manager:
                 await self.manager.stop()
 
-    async def item_status(self, item_id, limiter):
-        """Lit la page d'une annonce : vendue / réservée / retirée / en ligne
-        (voir item_status.py), ou None si la page ne permet pas de conclure."""
-        from item_status import item_url, parse_item_status
+    async def item_page(self, item_id, limiter):
+        """(statut HTTP, HTML) de la page d'une annonce, ou (0, '') si illisible."""
+        from item_status import item_url
         async with self.limit:
             if self.stopped:
-                return None
+                return 0, ''
             await limiter.wait('item', cost=1.0)
             page = await self.context.new_page()
             try:
@@ -262,13 +261,21 @@ class WebCatalog:
                 await limiter.register_response(status, response.headers if response else {}, 'item')
                 if status in (401, 403, 429):
                     self.stopped = f'Accès web refusé (HTTP {status}). Aucun contournement tenté.'
-                    return None
-                return parse_item_status(await page.content(), status)
+                    return status, ''
+                return status, await page.content()
             except Exception as exc:
-                LOGGER.warning('Statut annonce %s illisible : %s', item_id, type(exc).__name__)
-                return None
+                LOGGER.warning('Page annonce %s illisible : %s', item_id, type(exc).__name__)
+                return 0, ''
             finally:
                 await page.close()
+
+    async def item_status(self, item_id, limiter):
+        """Vendue / réservée / retirée / en ligne (voir item_status.py), ou None."""
+        from item_status import parse_item_status
+        status, html = await self.item_page(item_id, limiter)
+        if not status or status in (401, 403, 429):
+            return None
+        return parse_item_status(html, status)
 
     async def read(self, query, price_to, page, per_page, limiter, stats, catalog_ids=()):
         async with self.limit:

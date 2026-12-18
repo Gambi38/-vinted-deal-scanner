@@ -34,6 +34,23 @@ MUST_STAY_DETECTED = [
 # Faux positifs relevés en conditions réelles depuis l'interface.
 LIVE_FALSE_POSITIVES = [
     ("Lot de 8 Jeux", 18.0),   # 18/12/2026 : lot Xbox 360 / PS3 pris pour un lot Switch
+    # 18/12/2026 : supports et stations de charge pris pour des manettes DualSense.
+    ("Suporte para comando PS5 dualsense", 15.0),
+    ("PS5 DualSense Controller Halter – 3D gedruckt", 5.0),
+    ("Base ricarica dualsense PlayStation 5", 20.0),
+    ("Porta controller Dual Sense", 15.0),
+    ("Porta Joystick PS5 DualSense – Stand Gaming Black & Gold", 20.0),
+    ("Base di Ricarica Doppia per Controller PS5 DualSense – Con", 6.0),
+    ("Soporte Mando PS5 GTA VI Vice City Expositor DualSense Set", 16.0),
+    ("Soporte mando PS5 GTA VI coche morado Vice City DualSense", 12.0),
+    # 18/12/2026 : jeu DS pris pour une console 2DS (liste de compatibilité).
+    ("Leçons de cuisine – Nintendo DS / 3DS / 2DS", 4.9),
+]
+
+# Vraies manettes qui doivent toujours passer.
+REAL_CONTROLLERS = [   # sous le plafond d'achat de la règle (27 €)
+    ("Manette PS5 DualSense blanche", 20.0),
+    ("Manette DualSense PS5 Midnight Black comme neuve", 22.0),
 ]
 
 
@@ -124,6 +141,11 @@ class FalsePositiveHistoryTests(unittest.TestCase):
         for title, price in LIVE_FALSE_POSITIVES:
             with self.subTest(title=title):
                 self.assertFalse(would_alert(title, price, self.ctx))
+
+    def test_real_controllers_stay_detected(self):
+        for title, price in REAL_CONTROLLERS:
+            with self.subTest(title=title):
+                self.assertTrue(would_alert(title, price, self.ctx))
 
     def test_switch_bundle_naming_the_console_stays_detected(self):
         self.assertTrue(would_alert("Lot de 6 jeux Nintendo Switch", 25.0, self.ctx))

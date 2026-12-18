@@ -36,6 +36,45 @@ allumé avec l'interface lancée.
 Au premier lancement, Windows demande l'accès réseau : autorise « Réseaux privés ».
 Pour changer le code, supprime `code_acces_mobile.txt` et relance.
 
+## Découvertes hors liste
+
+À chaque passage, le scanner réserve 2 recherches d'exploration (`exploration_queries`
+dans config.json), d'abord les thèmes qu'il connaît le moins. Toute annonce lue alimente
+`runtime_data/comparables.json`. Un produit inconnu nettement moins cher que des annonces
+semblables (≥ 6 semblables, ≤ 55 % de leur médiane, écart ≥ 15 €) remonte en
+**Découverte** avec ses preuves — jamais en affaire validée.
+
+## Apprentissage
+
+Sur chaque carte, **Décision…** enregistre un motif (bonne piste, mauvais modèle, panne
+trop risquée, marge insuffisante, déjà vendue) dans `decisions.jsonl`, et **J'ai acheté…**
+le coût réel puis la revente et le délai dans `achats.jsonl`. Une annonce disparue n'est
+jamais une étiquette.
+
+Onglet **Apprentissage** › *Réentraîner et comparer* (`python learning.py`) : apprend sur
+les décisions anciennes, rejoue les 30 % les plus récentes et compte les opportunités
+réellement rentables dans le top 10 de chaque journée, pour le tri actuel et le tri appris.
+Le tri appris n'est utilisé que s'il gagne plus de journées qu'il n'en perd avec une avance
+nette. Il faut au moins 30 annonces jugées dont 5 positives.
+
+**Annonces manquées** (onglet Apprentissage, ou `python missed_listings.py <lien>`) : colle le
+lien d'une bonne annonce que le bot n'a pas remontée. Il lit la page entière et la fait passer
+par chacune de ses étapes (statut, recherches, fraîcheur, filtres, produit, rentabilité,
+analyse, réparation, découverte) pour dire où et pourquoi il l'a ratée, avec quoi corriger.
+Résultats dans `manquees.jsonl` ; chaque annonce devient une « bonne piste ».
+
+## Comprendre une annonce
+
+`listing_analysis.py` lit titre, description (page de l'annonce, pour les 8 meilleurs
+candidats de chaque passage) et état Vinted ensemble, et garde la preuve de chaque
+information : fonctionnement (testé / non testé / ne fonctionne pas — trois états
+distincts), type d'annonce (complet, console seule, accessoire, boîte vide, lot, pour pièces),
+quantité, accessoires inclus. Une contradiction devient un **doute** affiché. Le classement
+utilise la marge prudente × la solidité des preuves ÷ le délai de revente estimé.
+
+Les annonces rentables publiées depuis plus de 30 min (jusqu'à 6 h) et celles un peu trop
+chères (jusqu'à +35 % du prix plafond, « À négocier ») remontent en **Pistes**.
+
 ## Vitesse de vente
 
 `velocity.py` compare chaque lecture « plus récent d'abord » à la précédente : une annonce
