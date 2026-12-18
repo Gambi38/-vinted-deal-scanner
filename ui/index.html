@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MBK Scanner</title>
+<style>
+  :root {
+    --bg: #0d1014; --panel: #151a21; --panel-2: #1b222b; --line: #26303c;
+    --text: #e8edf2; --muted: #8a97a6; --accent: #19c37d; --accent-ink: #052b1a;
+    --warn: #f0b429; --bad: #ef5d5d; --hot: #ff7a45; --blue: #4ea1ff;
+    --radius: 12px;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-size: 14px; }
+  button, input, select { font: inherit; color: inherit; }
+  a { color: inherit; }
+
+  header {
+    position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 24px;
+    padding: 12px 24px; background: rgba(13,16,20,.92); backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--line);
+  }
+  .brand { font-weight: 700; font-size: 16px; letter-spacing: .2px; white-space: nowrap; }
+  .brand b { color: var(--accent); }
+  nav { display: flex; gap: 4px; }
+  nav button {
+    background: none; border: 0; padding: 8px 14px; border-radius: 8px; cursor: pointer;
+    color: var(--muted); font-weight: 600;
+  }
+  nav button.on { background: var(--panel-2); color: var(--text); }
+  .kpis { margin-left: auto; display: flex; gap: 22px; }
+  .kpi { text-align: right; }
+  .kpi .v { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .kpi .l { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); margin-right: 6px; }
+  .dot.live { background: var(--accent); box-shadow: 0 0 0 0 rgba(25,195,125,.6); animation: pulse 1.6s infinite; }
+  @keyframes pulse { 70% { box-shadow: 0 0 0 8px rgba(25,195,125,0); } 100% { box-shadow: 0 0 0 0 rgba(25,195,125,0); } }
+
+  main { padding: 20px 24px 60px; max-width: 1500px; margin: 0 auto; }
+  section { display: none; }
+  section.on { display: block; }
+  h2 { font-size: 15px; margin: 0 0 12px; }
+  .muted { color: var(--muted); }
+
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 16px; }
+  .toolbar input[type=search] { flex: 1; min-width: 220px; }
+  input, select {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
+    outline: none;
+  }
+  input:focus, select:focus { border-color: var(--blue); }
+  label.chk { display: flex; align-items: center; gap: 6px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+  .btn {
+    border: 1px solid var(--line); background: var(--panel-2); border-radius: 8px; padding: 8px 14px;
+    cursor: pointer; font-weight: 600; white-space: nowrap;
+  }
+  .btn:hover { border-color: #3a4757; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .btn.danger { color: var(--bad); }
+  .btn.small { padding: 5px 10px; font-size: 12px; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    overflow: hidden; display: flex; flex-direction: column; position: relative;
+  }
+  .card.new { animation: glow 2.5s ease-out; }
+  @keyframes glow { from { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(25,195,125,.35); } }
+  .card .img { height: 150px; background: var(--panel-2) center/cover no-repeat; position: relative; }
+  .card .img.none { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 12px; }
+  .badges { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .badge { font-size: 11px; font-weight: 700; padding: 3px 7px; border-radius: 6px; background: rgba(0,0,0,.7); }
+  .badge.fast { background: var(--hot); color: #2b0e00; }
+  .badge.jack { background: var(--warn); color: #2b1d00; }
+  .badge.score { background: var(--accent); color: var(--accent-ink); }
+  .badge.sus { background: var(--bad); color: #fff; }
+  .card .body { padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+  .title { font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .prices { display: flex; align-items: baseline; gap: 10px; }
+  .price { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .margin { color: var(--accent); font-weight: 700; }
+  .meta { color: var(--muted); font-size: 12px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .risk { color: var(--warn); font-size: 12px; }
+  .actions { display: flex; gap: 6px; padding: 0 14px 14px; }
+  .actions .btn.buy { flex: 1; text-align: center; text-decoration: none; }
+  .empty { padding: 50px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: var(--radius); }
+
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
+  .two { display: grid; grid-template-columns: minmax(320px, 420px) 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 900px) { .two { grid-template-columns: 1fr; } .kpis { display: none; } }
+  form .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+  form .full { grid-column: 1 / -1; }
+  form label.f { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
+  .hint { font-size: 12px; color: var(--muted); line-height: 1.5; }
+
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  td:not(:nth-child(2)) { white-space: nowrap; }
+  .bar { height: 6px; border-radius: 3px; background: var(--panel-2); overflow: hidden; min-width: 80px; }
+  .bar i { display: block; height: 100%; background: var(--hot); }
+
+  .jobs { display: flex; flex-direction: column; gap: 10px; }
+  .job { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; gap: 10px; align-items: center; cursor: pointer; }
+  .job.sel { border-color: var(--blue); }
+  .job .grow { flex: 1; min-width: 0; }
+  .job .last { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  pre.log {
+    background: #0a0d10; border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin: 0;
+    height: 460px; overflow: auto; font: 12px/1.5 Consolas, "Cascadia Mono", monospace; white-space: pre-wrap; word-break: break-word;
+  }
+  .log .hit { color: var(--accent); } .log .sold { color: var(--hot); } .log .err { color: var(--bad); }
+
+  .toast {
+    position: fixed; bottom: 20px; right: 20px; background: var(--panel-2); border: 1px solid var(--line);
+    padding: 10px 14px; border-radius: 10px; opacity: 0; transform: translateY(10px); transition: .2s; pointer-events: none;
+  }
+  .toast.on { opacity: 1; transform: none; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">MBK <b>Scanner</b></div>
+  <nav>
+    <button data-tab="feed" class="on">Flux live</button>
+    <button data-tab="scalp">Scalper un article</button>
+    <button data-tab="speed">Vitesse de vente</button>
+    <button data-tab="engine">Moteur</button>
+  </nav>
+  <div class="kpis">
+    <div class="kpi"><div class="v" id="k-today">0</div><div class="l">Affaires 24 h</div></div>
+    <div class="kpi"><div class="v" id="k-margin">–</div><div class="l">Marge moy.</div></div>
+    <div class="kpi"><div class="v" id="k-fast">0</div><div class="l">Ventes éclair 24 h</div></div>
+    <div class="kpi"><div class="v"><span class="dot" id="k-dot"></span><span id="k-jobs">0</span></div><div class="l">Moteurs actifs</div></div>
+  </div>
+</header>
+
+<main>
+  <!-- ======================= FLUX ======================= -->
+  <section id="feed" class="on">
+    <div class="toolbar">
+      <input type="search" id="f-q" placeholder="Filtrer : titre, produit…">
+      <select id="f-src">
+        <option value="">Toutes les sources</option>
+        <option value="scanner">Scanner général</option>
+        <option value="scalp">Scalp d'articles</option>
+      </select>
+      <select id="f-sort">
+        <option value="rank">Meilleures d'abord</option>
+        <option value="new">Plus récentes</option>
+        <option value="margin">Plus grosse marge</option>
+      </select>
+      <label class="chk"><input type="checkbox" id="f-fast"> Ventes rapides seulement</label>
+      <label class="chk"><input type="checkbox" id="f-notif"> Notifications</label>
+      <label class="chk"><input type="checkbox" id="f-sound" checked> Son</label>
+    </div>
+    <div class="grid" id="cards"></div>
+  </section>
+
+  <!-- ======================= SCALP ======================= -->
+  <section id="scalp">
+    <div class="two">
+      <div class="panel">
+        <h2>Article à scalper</h2>
+        <form id="scalp-form">
+          <div class="row">
+            <label class="f full">Article exact
+              <input name="article" required maxlength="80" placeholder="ex. Nintendo Switch OLED">
+            </label>
+            <label class="f full">Autres noms (séparés par des virgules)
+              <input name="aliases" maxlength="200" placeholder="ex. switch oled, oled switch">
+            </label>
+            <label class="f">Prix max total (€)
+              <input name="max_price" type="number" min="1" step="1" placeholder="aucun">
+            </label>
+            <label class="f">Prix min (€)
+              <input name="min_price" type="number" min="0" step="1" placeholder="aucun">
+            </label>
+            <label class="f">Relecture toutes les (s)
+              <input name="interval" type="number" min="15" max="900" value="45">
+            </label>
+            <label class="f">Durée (min)
+              <input name="duration" type="number" min="1" max="1440" value="240">
+            </label>
+            <label class="chk full"><input type="checkbox" name="lots"> Accepter les lots</label>
+          </div>
+          <div class="toolbar" style="margin:0">
+            <button class="btn primary" type="submit" data-kind="watch">Surveiller en continu</button>
+            <button class="btn" type="submit" data-kind="cheapest">Les moins chers maintenant</button>
+          </div>
+        </form>
+        <p class="hint">
+          <b>Surveiller</b> relit en boucle les annonces les plus récentes et t'alerte dès qu'une
+          bonne affaire tombe. Le bot mesure aussi à quelle vitesse cet article se vend.<br>
+          <b>Les moins chers</b> fait un état des lieux immédiat : les annonces exactes les moins chères,
+          frais de port compris, sans accessoires ni boîtes vides.
+        </p>
+      </div>
+      <div class="panel">
+        <h2 id="cheap-title">Résultats</h2>
+        <div id="cheap-out" class="muted">Lance une recherche « Les moins chers maintenant » pour voir le classement ici.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= VITESSE ======================= -->
+  <section id="speed">
+    <div class="two">
+      <div class="panel">
+        <h2>Ventes repérées</h2>
+        <p class="hint" style="margin-top:0">Annonces disparues du catalogue : vendues, réservées ou retirées.
+          Les éclairs sont celles parties en moins de 30 min.</p>
+        <div id="events"></div>
+      </div>
+      <div class="panel">
+        <h2>Produits qui partent le plus vite</h2>
+        <table>
+          <thead><tr><th>Produit</th><th>Part en &lt; 30 min</th><th></th><th>Prix éclair</th><th>Durée médiane</th><th>Annonces</th></tr></thead>
+          <tbody id="speed-rows"></tbody>
+        </table>
+        <p class="hint">Le scanner classe en premier les affaires sur ces produits. Les chiffres se
+          fiabilisent avec le temps : il faut au moins 3 annonces observées.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= MOTEUR ======================= -->
+  <section id="engine">
+    <div class="two">
+      <div class="panel">
+        <h2>Scanner général</h2>
+        <p class="hint" style="margin-top:0">Parcourt tout ton catalogue de produits cibles et remonte les meilleures affaires du moment.</p>
+        <div class="toolbar">
+          <button class="btn primary" id="scan-loop">Lancer en continu</button>
+          <button class="btn" id="scan-once">Un seul passage</button>
+        </div>
+        <h2 style="margin-top:18px">Tâches</h2>
+        <div class="jobs" id="jobs"></div>
+      </div>
+      <div class="panel">
+        <div class="toolbar" style="justify-content:space-between">
+          <h2 id="log-title" style="margin:0">Journal</h2>
+          <button class="btn small danger" id="log-stop" hidden>Arrêter</button>
+        </div>
+        <pre class="log" id="log">Sélectionne une tâche pour voir son journal en direct.</pre>
+      </div>
+    </div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+const $ = (sel, root = document) => root.querySelector(sel);
+const state = { data: null, known: null, logJob: null, logSince: 0, cheapJob: null, rated: {} };
+const prefs = JSON.parse(localStorage.getItem("ds-prefs") || "{}");
+
+// ---------------------------------------------------------------- utilitaires
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (value === undefined || value === null || value === false) continue;
+    if (key === "class") node.className = value;
+    else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else if (key === "style") node.setAttribute("style", value);
+    else node.setAttribute(key, value === true ? "" : value);
+  }
+  for (const child of children.flat()) {
+    if (child === null || child === undefined || child === false) continue;
+    node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  }
+  return node;
+}
+const eur = (v, d = 2) => v === null || v === undefined || isNaN(v) ? "–" : `${Number(v).toFixed(d).replace(".", ",")} €`;
+const pct = v => `${Math.round(v * 100)} %`;
+const safeUrl = u => /^https:\/\/[^\s"'<>]+$/.test(u || "") ? u : null;
+function toast(text) {
+  const t = $("#toast"); t.textContent = text; t.classList.add("on");
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove("on"), 2200);
+}
+async function api(path, body) {
+  const res = await fetch(path, body ? {
+    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body),
+  } : undefined);
+  if (!res.ok) throw new Error(await res.text() || res.statusText);
+  return res.json();
+}
+function ago(iso) {
+  const t = Date.parse(iso); if (isNaN(t)) return "";
+  const m = Math.max(0, Math.round((Date.now() - t) / 60000));
+  return m < 1 ? "à l'instant" : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.round(m / 60)} h` : `il y a ${Math.round(m / 1440)} j`;
+}
+function beep() {
+  try {
+    const ctx = new AudioContext(), o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = 880; o.connect(g); g.connect(ctx.destination);
+    g.gain.setValueAtTime(.15, ctx.currentTime); g.gain.exponentialRampToValueAtTime(.001, ctx.currentTime + .35);
+    o.start(); o.stop(ctx.currentTime + .35);
+  } catch (_) {}
+}
+
+// ---------------------------------------------------------------- onglets
+document.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll("section").forEach(s => s.classList.toggle("on", s.id === b.dataset.tab));
+}));
+
+// ---------------------------------------------------------------- flux
+for (const id of ["f-fast", "f-sound", "f-notif"]) {
+  if (id in prefs) $("#" + id).checked = prefs[id];
+  $("#" + id).addEventListener("change", e => {
+    prefs[id] = e.target.checked; localStorage.setItem("ds-prefs", JSON.stringify(prefs));
+    if (id === "f-notif" && e.target.checked && "Notification" in window) Notification.requestPermission();
+    renderFeed();
+  });
+}
+["f-q", "f-src", "f-sort"].forEach(id => $("#" + id).addEventListener("input", renderFeed));
+
+function isFast(a) { return a.fast_rate !== null && a.fast_samples >= 3 && a.fast_rate >= 0.5; }
+function rank(a) {
+  return (a.score || 5) * 100 + Math.min(a.margin || 0, 200) + (a.fast_samples >= 3 ? (a.fast_rate || 0) * 250 : 0)
+    + (a.zone === "SUPER_JACKPOT" ? 75 : a.zone === "JACKPOT" ? 35 : 0);
+}
+
+function offerText(a) {
+  const offer = Math.max(1, Math.floor((a.price || 0) * 0.9));
+  return `Bonjour ! Votre annonce m'intéresse, je peux la prendre tout de suite à ${offer} € si ça vous convient. Merci !`;
+}
+
+function card(a, isNew) {
+  const img = safeUrl(a.image);
+  const url = safeUrl(a.url);
+  const badges = el("div", {class: "badges"},
+    a.score ? el("span", {class: "badge score"}, `${a.score}/10`) : null,
+    isFast(a) ? el("span", {class: "badge fast"}, `⚡ ${pct(a.fast_rate)} partent < 30 min`) : null,
+    a.zone === "SUPER_JACKPOT" || a.zone === "JACKPOT" ? el("span", {class: "badge jack"}, a.zone.replace("_", " ")) : null,
+    a.zone === "SUSPECT" ? el("span", {class: "badge sus"}, "À vérifier") : null,
+    el("span", {class: "badge"}, a.source === "scalp" ? `Scalp · ${a.product}` : (a.product || a.type)),
+  );
+  const rated = state.rated[a.id];
+  const rate = good => async () => {
+    try {
+      const r = await api("/api/feedback", {...a, good});
+      state.rated[a.id] = good ? "up" : "down"; renderFeed();
+      toast(r.saved ? (good ? "Noté comme bonne affaire" : "Noté comme faux positif") : "Déjà noté");
+    } catch (e) { toast(e.message); }
+  };
+  return el("div", {class: "card" + (isNew ? " new" : "")},
+    img ? el("div", {class: "img", style: `background-image:url("${img}")`}, badges)
+        : el("div", {class: "img none"}, badges, "pas de photo"),
+    el("div", {class: "body"},
+      el("div", {class: "title", title: a.title}, a.title),
+      el("div", {class: "prices"},
+        el("span", {class: "price"}, eur(a.price)),
+        a.cost ? el("span", {class: "muted"}, `total ${eur(a.cost)}`) : null,
+        a.margin ? el("span", {class: "margin"}, `+${eur(a.margin, 0)}`) : null,
+      ),
+      el("div", {class: "meta"},
+        a.resale ? el("span", {}, `revente ~${eur(a.resale, 0)}`) : null,
+        a.fast_price ? el("span", {}, `part vite à ~${eur(a.fast_price, 0)}`) : null,
+        a.age !== null ? el("span", {}, `publiée il y a ${Math.round(a.age)} min`) : null,
+        el("span", {}, ago(a.time)),
+      ),
+      a.risk ? el("div", {class: "risk"}, "⚠ " + a.risk) : null,
+    ),
+    el("div", {class: "actions"},
+      url ? el("a", {class: "btn primary buy", href: url, target: "_blank", rel: "noopener noreferrer",
+                     title: "Ouvre l'annonce : il ne reste qu'à cliquer « Acheter » sur Vinted"}, "Acheter ↗") : null,
+      el("button", {class: "btn small", title: "Copier un message d'offre à -10 %",
+        onclick: () => navigator.clipboard.writeText(offerText(a)).then(() => toast("Message d'offre copié"))}, "Offre"),
+      el("button", {class: "btn small", title: "Bonne affaire", disabled: !!rated, onclick: rate(true)}, rated === "up" ? "✓" : "👍"),
+      el("button", {class: "btn small", title: "Faux positif : le bot s'en servira pour progresser", disabled: !!rated, onclick: rate(false)}, rated === "down" ? "✓" : "👎"),
+    ),
+  );
+}
+
+function allDeals() {
+  if (!state.data) return [];
+  return [...state.data.alerts, ...state.data.finds];
+}
+
+function renderFeed(newIds = new Set()) {
+  const q = $("#f-q").value.trim().toLowerCase();
+  const src = $("#f-src").value, sort = $("#f-sort").value, fastOnly = $("#f-fast").checked;
+  let deals = allDeals().filter(a =>
+    (!src || a.source === src) && (!fastOnly || isFast(a)) &&
+    (!q || `${a.title} ${a.product}`.toLowerCase().includes(q)));
+  deals.sort(sort === "new" ? (a, b) => (b.time || "").localeCompare(a.time || "")
+           : sort === "margin" ? (a, b) => (b.margin || 0) - (a.margin || 0)
+           : (a, b) => rank(b) - rank(a));
+  const box = $("#cards");
+  box.replaceChildren(...deals.slice(0, 120).map(a => card(a, newIds.has(a.source + a.id))));
+  if (!deals.length) box.replaceChildren(el("div", {class: "empty", style: "grid-column:1/-1"},
+    allDeals().length ? "Aucune annonce ne correspond à ces filtres."
+      : "Aucune affaire pour l'instant. Lance le scanner (onglet Moteur) ou un scalp d'article."));
+}
+
+function notifyNew(deals) {
+  if (!deals.length) return;
+  if ($("#f-sound").checked) beep();
+  if ($("#f-notif").checked && "Notification" in window && Notification.permission === "granted") {
+    for (const a of deals.slice(0, 3)) {
+      const n = new Notification(`${eur(a.price)} · ${a.title}`, {
+        body: [a.margin ? `marge +${eur(a.margin, 0)}` : "", isFast(a) ? `⚡ ${pct(a.fast_rate)} partent < 30 min` : ""].filter(Boolean).join(" · "),
+        icon: safeUrl(a.image) || undefined, tag: a.id,
+      });
+      n.onclick = () => { const u = safeUrl(a.url); if (u) window.open(u, "_blank", "noopener"); };
+    }
+  }
+}
+
+// ---------------------------------------------------------------- vitesse
+function renderSpeed() {
+  const s = state.data.speed;
+  $("#speed-rows").replaceChildren(...(s.products.length ? s.products.map(p => el("tr", {},
+    el("td", {}, p.product),
+    el("td", {}, pct(p.raw_fast_rate)),
+    el("td", {}, el("div", {class: "bar"}, el("i", {style: `width:${Math.round(p.fast_rate * 100)}%`}))),
+    el("td", {}, p.fast_price ? eur(p.fast_price, 0) : "–"),
+    el("td", {}, p.median_minutes !== null ? `${Math.round(p.median_minutes)} min` : "–"),
+    el("td", {}, p.samples),
+  )) : [el("tr", {}, el("td", {colspan: 6, class: "muted"}, "Pas encore de données : elles arrivent après quelques passages du scanner ou d'un scalp."))]));
+  $("#events").replaceChildren(...(s.events.length ? s.events.slice(0, 25).map(e => el("div", {class: "meta", style: "padding:7px 0;border-bottom:1px solid var(--line)"},
+    el("span", {style: `color:${e.fast ? "var(--hot)" : "var(--muted)"};font-weight:700;min-width:92px`}, e.fast ? `⚡ ${Math.round(e.minutes)} min` : `${Math.round(e.minutes)} min`),
+    el("span", {style: "color:var(--text);flex:1"}, e.title || e.product),
+    el("span", {}, e.price ? eur(e.price, 0) : ""),
+  )) : [el("div", {class: "muted"}, "Aucune vente repérée pour l'instant.")]));
+}
+
+// ---------------------------------------------------------------- moteur
+function renderJobs() {
+  const jobs = state.data.jobs;
+  const running = jobs.filter(j => j.running).length;
+  $("#k-jobs").textContent = running;
+  $("#k-dot").classList.toggle("live", running > 0);
+  $("#jobs").replaceChildren(...(jobs.length ? jobs.map(j => el("div", {
+      class: "job" + (state.logJob === j.id ? " sel" : ""), onclick: () => selectLog(j.id)},
+    el("span", {class: "dot" + (j.running ? " live" : "")}),
+    el("div", {class: "grow"},
+      el("div", {style: "font-weight:600"}, j.label),
+      el("div", {class: "last"}, j.last_line || "…")),
+    j.running ? el("button", {class: "btn small danger", onclick: e => { e.stopPropagation(); stopJob(j.id); }}, "Arrêter") : null,
+  )) : [el("div", {class: "muted"}, "Aucune tâche lancée.")]));
+}
+
+async function startJob(params) {
+  try {
+    const job = await api("/api/jobs", params);
+    toast(`Lancé : ${job.label}`);
+    await refresh();
+    selectLog(job.id);
+    return job;
+  } catch (e) { toast(e.message); }
+}
+async function stopJob(id) {
+  try { await api(`/api/jobs/${id}/stop`, {}); toast("Arrêt demandé"); refresh(); } catch (e) { toast(e.message); }
+}
+function selectLog(id) {
+  state.logJob = id; state.logSince = 0;
+  $("#log").textContent = "";
+  renderJobs(); pollLog();
+}
+async function pollLog() {
+  if (!state.logJob) return;
+  try {
+    const r = await api(`/api/jobs/${state.logJob}?since=${state.logSince}`);
+    $("#log-title").textContent = r.job.label;
+    $("#log-stop").hidden = !r.job.running;
+    $("#log-stop").onclick = () => stopJob(r.job.id);
+    const log = $("#log"), atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+    for (const line of r.lines) {
+      const cls = /AFFAIRE|CANDIDAT|TOP \d/.test(line.text) ? "hit" : /VENDU EN|Ventes repérées/.test(line.text) ? "sold"
+                : /Erreur|ERROR|bloque|refuse/i.test(line.text) ? "err" : "";
+      log.append(el("span", {class: cls}, line.text + "\n"));
+      state.logSince = line.n;
+    }
+    while (log.childNodes.length > 1500) log.firstChild.remove();
+    if (atBottom) log.scrollTop = log.scrollHeight;
+    if (r.job.kind === "cheapest" && r.job.result && state.cheapJob === r.job.id) renderCheapest(r.job.result);
+  } catch (_) {}
+}
+
+$("#scan-loop").onclick = () => startJob({kind: "scan", loop: true, pause: 60});
+$("#scan-once").onclick = () => startJob({kind: "scan"});
+
+// ---------------------------------------------------------------- scalp
+$("#scalp-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const f = new FormData(e.target), kind = e.submitter?.dataset.kind || "watch";
+  const params = {
+    kind, article: f.get("article"), lots: f.get("lots") === "on",
+    aliases: String(f.get("aliases") || "").split(",").map(s => s.trim()).filter(Boolean),
+    max_price: f.get("max_price") || null, min_price: f.get("min_price") || null,
+    interval: f.get("interval"), duration: f.get("duration"),
+  };
+  const job = await startJob(params);
+  if (job && kind === "cheapest") {
+    state.cheapJob = job.id;
+    $("#cheap-title").textContent = `Les moins chers : ${params.article}`;
+    $("#cheap-out").textContent = "Lecture de Vinted en cours… (30 s à 2 min selon le nombre de pages)";
+    document.querySelector('nav button[data-tab="scalp"]').click();
+  } else if (job) {
+    toast(`Surveillance de « ${params.article} » lancée : les affaires arriveront dans le flux.`);
+  }
+});
+
+function renderCheapest(result) {
+  const rows = result.results || [], doubt = result.doubtful || [];
+  const line = (r, i) => el("tr", {},
+    el("td", {}, i),
+    el("td", {}, el("div", {style: "font-weight:600"}, r.title), el("div", {class: "muted"}, r.status || "")),
+    el("td", {}, eur(r.price)),
+    el("td", {style: "font-weight:700"}, eur(r.cost)),
+    el("td", {}, r.shipping !== null && r.shipping !== undefined ? eur(r.shipping) : "–"),
+    el("td", {}, safeUrl(r.url) ? el("a", {class: "btn small primary", href: r.url, target: "_blank", rel: "noopener noreferrer"}, "Acheter ↗") : null),
+  );
+  $("#cheap-out").replaceChildren(...[
+    el("div", {class: "muted", style: "margin-bottom:10px"}, `${result.read} annonces lues · ${result.rejected ?? 0} rejetées (mauvais modèle, accessoires, boîtes…)`),
+    rows.length ? el("table", {},
+      el("thead", {}, el("tr", {}, ...["#", "Annonce", "Prix", "Total", "Port", ""].map(h => el("th", {}, h)))),
+      el("tbody", {}, rows.map((r, i) => line(r, i + 1))))
+      : el("div", {class: "muted"}, result.read ? "Aucune annonce exacte trouvée." : "Vinted n'a rien renvoyé : réessaie dans quelques minutes."),
+    doubt.length ? el("h2", {style: "margin-top:18px;color:var(--warn)"}, "À vérifier : prix anormalement bas") : null,
+    doubt.length ? el("table", {}, el("tbody", {}, doubt.map(r => line(r, "?")))) : null,
+  ].filter(Boolean));
+}
+
+// ---------------------------------------------------------------- boucle
+async function refresh() {
+  try {
+    const data = await api("/api/overview");
+    const keys = new Set([...data.alerts, ...data.finds].map(a => a.source + a.id));
+    let fresh = [];
+    if (state.known) fresh = [...data.alerts, ...data.finds].filter(a => !state.known.has(a.source + a.id));
+    state.known = keys; state.data = data;
+    const dayAgo = Date.now() - 86400000;
+    const recent = allDeals().filter(a => Date.parse(a.time) >= dayAgo);
+    const margins = recent.map(a => a.margin).filter(m => m);
+    $("#k-today").textContent = recent.length;
+    $("#k-margin").textContent = margins.length ? eur(margins.reduce((s, m) => s + m, 0) / margins.length, 0) : "–";
+    $("#k-fast").textContent = data.speed.fast_24h;
+    renderFeed(new Set(fresh.map(a => a.source + a.id)));
+    renderSpeed(); renderJobs();
+    notifyNew(fresh);
+  } catch (_) {}
+}
+refresh();
+setInterval(refresh, 4000);
+setInterval(pollLog, 1500);
+</script>
+</body>
+</html>

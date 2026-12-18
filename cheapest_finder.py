@@ -100,17 +100,19 @@ _CARD_END = re.compile(
     r",\s*([\d.,]+)\s*€\s*,\s*([\d.,]+)\s*€(?:\s*Frais Vinted inclus)?\s*$")
 
 
-def parse_card(href: str, raw: str) -> dict | None:
-    """Lit l'attribut title d'une carte Vinted :
-    « iPhone 11 64 Go, Marque: Apple, Modèle: iPhone 11, État: Bon état, 90.00 €, 95.20 € »."""
+def parse_card(href: str, raw: str, image: str = "") -> dict | None:
+    """Lit la description d'une carte Vinted (attribut title du lien, ou depuis
+    fin 2026 texte alternatif de la photo, avec libellés en minuscules) :
+    « iPhone 11 64 Go, Marque: Apple, Modèle: iPhone 11, État: Bon état, 90.00 €, 95.20 € »
+    « Switch Lite, marque: Nintendo, état: Bon état, 249.00 €, 262.15 € »."""
     ids = re.search(r"/items/(\d+)", href or "")
     ends = _CARD_END.search(raw or "")
     if not ids or not ends:
         return None
     body = raw[:ends.start()]
-    status = re.search(r"État\s*:\s*([^,]+)", body)
-    model = re.search(r"Modèle\s*:\s*([^,]+)", body)
-    title = re.split(r",\s*(?:Marque|Modèle|État|Taille)\s*:", body, maxsplit=1)[0]
+    status = re.search(r"État\s*:\s*([^,]+)", body, re.I)
+    model = re.search(r"Modèle\s*:\s*([^,]+)", body, re.I)
+    title = re.split(r",\s*(?:Marque|Modèle|État|Taille)\s*:", body, maxsplit=1, flags=re.I)[0]
     return {
         "id": ids.group(1), "title": title.strip(),
         "price": float(ends.group(1).replace(",", ".")),
@@ -118,11 +120,18 @@ def parse_card(href: str, raw: str) -> dict | None:
         "status": status.group(1).strip() if status else "",
         "model": model.group(1).strip() if model else "",
         "url": "https://www.vinted.be/items/" + ids.group(1),
+        "image": image if str(image or "").startswith("https://") else "",
     }
 
 
 CARDS_JS = """() => [...document.querySelectorAll('a[data-testid$="--overlay-link"]')]
-  .map(a => ({href: a.getAttribute('href'), title: a.getAttribute('title')}))"""
+  .map(a => {
+    const id = (a.getAttribute('data-testid') || '').replace('--overlay-link', '');
+    const img = id ? document.querySelector(`[data-testid="${id}--image--img"]`) : null;
+    return {href: a.getAttribute('href'),
+            title: a.getAttribute('title') || (img && img.getAttribute('alt')) || '',
+            image: img ? (img.currentSrc || img.getAttribute('src') || '') : ''};
+  })"""
 BLOCK_MARKERS = ("verify you are human", "vérifiez que vous êtes humain",
                  "access denied", "unusual traffic", "confirmez que vous êtes humain")
 
@@ -165,7 +174,7 @@ async def read_catalog(page, query, pages, price_from=None, price_to=None):
         cards = await page.evaluate(CARDS_JS)
         fresh = 0
         for card in cards:
-            row = parse_card(card.get("href"), card.get("title"))
+            row = parse_card(card.get("href"), card.get("title"), card.get("image", ""))
             if row and row["id"] not in seen:
                 seen.add(row["id"])
                 items.append(row)
@@ -203,13 +212,18 @@ async def search(query, *, top, pages, max_price, min_price, allow_lots, bad_ter
             pool = [row for row in matches if not row["suspicious"]][:top + 5]
             doubtful = [row for row in matches if row["suspicious"]][:3]
             if with_shipping:
+                # Ouvrir chaque annonce déclenche vite un 429 : au premier refus
+                # on garde le classement, frais de port inconnus pour le reste.
                 for row in pool + doubtful:
                     try:
                         row["shipping"] = await read_shipping(page, row["url"])
-                    except VintedBlocked:
-                        raise
+                    except VintedBlocked as exc:
+                        print(f"  frais de port : {exc} Classement conservé sans eux.",
+                              flush=True)
+                        break
                     except Exception:
                         row["shipping"] = None
+                    await asyncio.sleep(1.5)
                 pool.sort(key=lambda row: (cost(row), row["id"]))
             return items, pool[:top], doubtful, rejected
         finally:
@@ -249,7 +263,14 @@ def main(argv=None) -> int:
     parser.add_argument("--pages", type=int, default=5, help="Pages Vinted à lire (1-10, ~96 annonces chacune, défaut 5)")
     parser.add_argument("--lots", action="store_true", help="Accepter aussi les lots")
     parser.add_argument("--no-shipping", action="store_true", help="Ne pas lire les frais de port (plus rapide)")
+    parser.add_argument("--json", action="store_true",
+                        help="Ajoute une ligne @@RESULT@@{json} lisible par l'interface")
     args = parser.parse_args(argv)
+    if args.json:
+        import atexit
+        result = {"article": args.article, "results": [], "doubtful": [], "read": 0}
+        atexit.register(lambda: print("@@RESULT@@" + json.dumps(result, ensure_ascii=False),
+                                      flush=True))
 
     try:
         items, results, doubtful, rejected = asyncio.run(search(
@@ -261,6 +282,10 @@ def main(argv=None) -> int:
     except VintedBlocked as exc:
         print(f"\n{exc}")
         return 2
+    if args.json:
+        result.update(read=len(items), rejected=rejected,
+                      results=[{**row, "cost": round(cost(row), 2)} for row in results],
+                      doubtful=[{**row, "cost": round(cost(row), 2)} for row in doubtful])
     print(f"\n{len(items)} annonces lues, {rejected} rejetées (mauvais modèle, accessoire, cassé, lot…)\n")
     if not items:
         print("Aucune annonce lue : Vinted n'a rien renvoyé (page vide ou changée).")

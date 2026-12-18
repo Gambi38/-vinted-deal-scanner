@@ -20,6 +20,7 @@ import time
 import unicodedata
 import urllib.request
 from collections import Counter, defaultdict
+from functools import lru_cache
 from pathlib import Path
 
 
@@ -77,7 +78,12 @@ INCLUDED = (
 
 
 def normalise(value: object) -> str:
-    text = unicodedata.normalize("NFKD", str(value or ""))
+    return _normalise_cached(str(value or ""))
+
+
+@lru_cache(maxsize=65536)
+def _normalise_cached(value: str) -> str:
+    text = unicodedata.normalize("NFKD", value)
     text = "".join(char for char in text if not unicodedata.combining(char))
     text = text.replace("'", "").replace("’", "")
     return " ".join(TOKEN_RE.findall(text.lower()))

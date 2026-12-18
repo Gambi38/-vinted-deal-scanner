@@ -50,7 +50,7 @@ ACCESSORY_STEMS = (
 # Mots ambigus : accessoire seulement s'ils ouvrent le titre ou suivent « pour ».
 WEAK_ACCESSORY_WORDS = {
     "ecran", "batterie", "facade", "notice", "dock", "support", "stand", "skin",
-    "arriere",
+    "arriere", "base",
 }
 FOR_WORDS = {"pour", "for", "voor", "fur", "para", "per", "compatible",
              "compatibles", "kompatibel"}

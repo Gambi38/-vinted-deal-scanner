@@ -31,6 +31,12 @@ MUST_STAY_DETECTED = [
 ]
 
 
+# Faux positifs relevés en conditions réelles depuis l'interface.
+LIVE_FALSE_POSITIVES = [
+    ("Lot de 8 Jeux", 18.0),   # 18/12/2026 : lot Xbox 360 / PS3 pris pour un lot Switch
+]
+
+
 def _build_context():
     cfg = bot.load_json(bot.CONFIG_PATH, {})
     blacklist = bot.load_json(bot.BLACKLIST_PATH, {})
@@ -93,7 +99,11 @@ class FalsePositiveHistoryTests(unittest.TestCase):
         ]
         self.assertGreater(len(rows), 50)
         for row in rows:
-            if row["item_id"] in REAL_DEALS_IN_HISTORY:
+            # Les 👍/👎 de l'interface ne bloquent pas : ce test tourne avant
+            # chaque scan GitHub, un nouveau 👎 ne doit pas arrêter le bot
+            # avant qu'une règle ait été ajoutée pour lui.
+            if (row["item_id"] in REAL_DEALS_IN_HISTORY
+                    or row.get("origine") == "interface"):
                 continue
             title = row["title"].split(" | Vinted")[0].strip()
             with self.subTest(title=title):
@@ -109,6 +119,14 @@ class FalsePositiveHistoryTests(unittest.TestCase):
             title = row["title"].split(" | Vinted")[0].strip()
             with self.subTest(title=title):
                 self.assertTrue(would_alert(title, float(row["price"]), self.ctx))
+
+    def test_live_false_positives_are_rejected(self):
+        for title, price in LIVE_FALSE_POSITIVES:
+            with self.subTest(title=title):
+                self.assertFalse(would_alert(title, price, self.ctx))
+
+    def test_switch_bundle_naming_the_console_stays_detected(self):
+        self.assertTrue(would_alert("Lot de 6 jeux Nintendo Switch", 25.0, self.ctx))
 
     def test_legitimate_listings_stay_detected(self):
         for title, price in MUST_STAY_DETECTED:

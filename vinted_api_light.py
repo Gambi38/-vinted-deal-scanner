@@ -39,6 +39,8 @@ from scanner_runtime import (
 from search_cache import load_rule_index, save_rule_index, search_fingerprint
 from sold_listings import SoldListingsProvider
 from universal_catalog import DeviceCatalog
+from velocity import SalesVelocity, describe_speed
+from id_clock import IdClock
 
 # ---------- Configuration ----------
 ROOT = Path(__file__).resolve().parent
@@ -65,6 +67,8 @@ RATE_STATE_PATH = DATA_DIR / "rate_state.json"
 PRICECHARTING_CATALOG_PATH = DATA_DIR / "pricecharting_catalog.json"
 DEVICE_CATALOG_PATH = DATA_DIR / "device_catalog.json"
 CONFIRMED_REJECTIONS_PATH = ROOT / "rejets.txt"
+VELOCITY_PATH = DATA_DIR / "vitesse_ventes.json"
+ID_CLOCK_PATH = DATA_DIR / "horloge_ids.json"
 
 ALERT_FIELDS = [
     "timestamp", "category", "product_type", "search", "brand", "model", "size",
@@ -75,6 +79,7 @@ ALERT_FIELDS = [
     "resale_low", "resale_high", "margin_low", "margin_high", "roi_low",
     "demand_score", "target_price", "price_zone", "photo_condition",
     "photo_confidence", "photo_risk", "risk", "reason", "url", "item_id",
+    "fast_sale_rate", "fast_sale_samples", "fast_sale_price",
 ]
 
 logging.basicConfig(
@@ -210,6 +215,10 @@ def parse_vinted_timestamp(value):
             dt = dt.replace(tzinfo=timezone.utc)
         return dt.astimezone(timezone.utc)
     return None
+
+def _epoch(value):
+    dt = parse_vinted_timestamp(value)
+    return dt.timestamp() if dt is not None else None
 
 def listing_age_hours(value, now=None):
     dt = parse_vinted_timestamp(value)
@@ -803,7 +812,14 @@ def candidate_rank(row):
     age = 999.0 if age_value in (None, "") else float(age_value)
     views = float(row.get("view_count") or 0)
     favourites = float(row.get("favourite_count") or 0)
+    # Produits qui partent en moins de 30 min : ce sont ceux qu'il faut
+    # acheter en premier. Le bonus n'agit qu'avec assez d'observations.
+    fast_bonus = 0.0
+    if int(row.get("fast_sale_samples") or 0) >= 3:
+        # 250 pts à 100 % : vaut ~2,5 points de score d'opportunité.
+        fast_bonus = float(row.get("fast_sale_rate") or 0) * 250
     return (
+        fast_bonus +
         float(row.get("opportunity_score") or 0) * 100
         + float(row.get("demand_score") or 0) * 10
         + min(float(row.get("margin_low") or 0), 200) * 0.10
@@ -1686,7 +1702,10 @@ def strict_product_type_check(source_search, rule, title, cfg=None, item_text=""
         platforms = rule.get("platform_any", [])
         if platforms and _platform_conflict(title, platforms):
             return False, "plateforme différente"
-        if (platforms and rule.get("platform_required")
+        # Un lot sans console nommée (« Lot de 8 jeux ») peut être Xbox/PS3 :
+        # pour un lot, la plateforme est toujours exigée.
+        if (platforms
+                and (rule.get("platform_required") or rule.get("bundle_min_items"))
                 and not any(term_present(title, p) for p in platforms)):
             return False, "plateforme absente du titre"
         minimum = int(rule.get("bundle_min_items", 0) or 0)
@@ -1870,6 +1889,37 @@ def build_rule_index(searches, cfg):
             index.append((source_search, rule))
     return index
 
+WORD_TOKEN_RE = re.compile(r"\w+")
+IDENTITY_PRICE = 0.01   # reconnaître un produit sans filtre de prix d'achat
+_PREFILTER_CACHE = {}
+
+
+def _rule_prefilter(rule_index):
+    """Mots indispensables de chaque règle (ceux de « must_contain »).
+
+    Si un mot obligatoire figure comme mot entier dans le titre, chacun de ses
+    morceaux \\w+ y figure aussi : l'absence d'un seul suffit à écarter la
+    règle sans lancer l'analyse complète. Les règles à groupes/identités ne
+    sont pas préfiltrées (None = toujours examinées).
+    """
+    cached = _PREFILTER_CACHE.get(id(rule_index))
+    if cached is not None and cached[0] is rule_index and cached[1] == len(rule_index):
+        return cached[2]
+    required = []
+    for _, rule in rule_index:
+        if rule.get("identity_any") or rule.get("match_groups"):
+            required.append(None)
+            continue
+        tokens = frozenset(
+            token for word in rule.get("must_contain", [])
+            for token in WORD_TOKEN_RE.findall(norm(word))
+        )
+        required.append(tokens or None)
+    _PREFILTER_CACHE.clear()
+    _PREFILTER_CACHE[id(rule_index)] = (rule_index, len(rule_index), required)
+    return required
+
+
 def choose_known_product(rule_index, title, price, cfg=None):
     """Reconnaît le meilleur produit rentable dans une annonce découverte."""
     cfg = cfg or {}
@@ -1877,8 +1927,11 @@ def choose_known_product(rule_index, title, price, cfg=None):
     if not vocabulary:
         vocabulary = build_rule_vocabulary(rule_index)
     classification_title = canonicalize_product_title(str(title), vocabulary)
+    title_tokens = frozenset(WORD_TOKEN_RE.findall(norm(classification_title)))
     title_matches = []
-    for source_search, rule in rule_index:
+    for (source_search, rule), required in zip(rule_index, _rule_prefilter(rule_index)):
+        if required is not None and not required <= title_tokens:
+            continue
         matched, confidence = rule_match_confidence(
             rule, classification_title, classification_title, deep=False,
         )
@@ -2009,7 +2062,7 @@ async def scan_search(search, cfg, blacklist, seen_ids, seen_meta,
                       rule_index=None, price_history=None, api_budget=None,
                       reference_catalog=None, device_catalog=None,
                       cycle_claimed_ids=None, claimed_lock=None,
-                      search_metrics=None):
+                      search_metrics=None, velocity=None):
     query = search["query"]
     name = search.get("name", query)
     LOGGER.info(f"\n[API-TEST] {name} → {query}")
@@ -2049,6 +2102,39 @@ async def scan_search(search, cfg, blacklist, seen_ids, seen_meta,
                 page, last_age * 60,
             )
             break
+    if velocity is not None and items:
+        # Lecture complète « plus récent d'abord », avant tout dédoublonnage :
+        # c'est elle qui révèle les annonces vendues depuis le passage précédent.
+        sold = velocity.observe(
+            f"{norm(query)}|{search.get('price_to')}",
+            [{
+                "id": item.get("id"), "title": item.get("title", ""),
+                "price": _positive_price(item.get("price")),
+                "created": _epoch(catalog_timestamp(item)),
+            } for item in items],
+        )
+        if sold:
+            stats["vanished_listings"] = stats.get("vanished_listings", 0) + len(sold)
+            stats["vanished_fast"] = stats.get("vanished_fast", 0) + sum(
+                1 for event in sold if event["fast"])
+        # Rattacher CHAQUE annonce lue à son produit (pas seulement les
+        # récentes) : c'est ce qui permet de savoir quels produits partent
+        # vite. Une seule fois par annonce, ~2 ms chacune.
+        for item in items:
+            item_id = str(item.get("id"))
+            if not velocity.needs_product(item_id):
+                continue
+            # Prix symbolique : on veut savoir QUEL produit c'est, même si
+            # l'annonce est trop chère pour être une affaire.
+            _, rule, _ = match_listing(
+                item.get("title", ""), IDENTITY_PRICE, cfg, search=search,
+                item_text=catalog_item_text(item), rule_index=rule_index,
+                reference_catalog=reference_catalog, device_catalog=device_catalog,
+            )
+            if rule is not None:
+                velocity.tag(item_id, rule.get("label") or rule.get("model", ""))
+            else:
+                velocity.mark_unknown(item_id)
     if cycle_claimed_ids is not None:
         unique_items = []
         if claimed_lock is None:
@@ -2162,6 +2248,11 @@ async def scan_search(search, cfg, blacklist, seen_ids, seen_meta,
 
         category = matched_search.get("category", "")
         product_type = infer_product_type(matched_search, matched_rule)
+        product_key = matched_rule.get("label") or matched_rule.get("model", "")
+        speed = None
+        if velocity is not None:
+            velocity.tag(item_id, product_key)
+            speed = velocity.product_stats(product_key)
         # Les accessoires et ambiguïtés ne déclenchent plus un second rejet
         # global : la règle de type a déjà éliminé les incompatibilités sûres.
         filter_risks = soft_filter_risks(
@@ -2273,13 +2364,19 @@ async def scan_search(search, cfg, blacklist, seen_ids, seen_meta,
             "target_price": matched_search.get("price_to", ""),
             "price_zone": price_zone,
             "risk": "; ".join(risk_parts),
-            "reason": reason_text(
-                price, ref_price, motivation_hits, age_hours=age,
-                cfg=cfg, favourite_count=fav_count,
-                view_count=view_count,
-            ),
+            "reason": "; ".join(filter(None, (
+                reason_text(
+                    price, ref_price, motivation_hits, age_hours=age,
+                    cfg=cfg, favourite_count=fav_count,
+                    view_count=view_count,
+                ),
+                describe_speed(speed, cfg.get("fast_sale_minutes", 30)),
+            ))),
             "url": f"{base_url}/items/{item_id}",
             "item_id": item_id,
+            "fast_sale_rate": speed["fast_rate"] if speed else "",
+            "fast_sale_samples": speed["samples"] if speed else "",
+            "fast_sale_price": (speed or {}).get("fast_price") or "",
             "_seen_key": search_seen_key(search, item_id),
             "_source_query": query,
         }
@@ -2462,7 +2559,8 @@ async def main_async():
         dns_status["host"], dns_status["latency_ms"],
         ", ".join(dns_status["addresses"][:2]),
     )
-    async with aiohttp.ClientSession() as http_session, WebCatalog(base_url, cfg) as reader:
+    clock = IdClock(ID_CLOCK_PATH)
+    async with aiohttp.ClientSession() as http_session, WebCatalog(base_url, cfg, clock=clock) as reader:
         session = CatalogSession(http_session, reader)
         await check_catalog_health(base_url, limiter, session, headers, stats, api_budget)
 
@@ -2558,6 +2656,9 @@ async def main_async():
             plan.get("discovery", 0), planned_requests,
         )
         semaphore = asyncio.Semaphore(concurrency)
+        velocity = SalesVelocity(
+            VELOCITY_PATH, fast_minutes=cfg.get("fast_sale_minutes", 30),
+        )
         cycle_claimed_ids = set()
         claimed_lock = asyncio.Lock()
         search_metrics = {}
@@ -2577,6 +2678,7 @@ async def main_async():
                         cycle_claimed_ids=cycle_claimed_ids,
                         claimed_lock=claimed_lock,
                         search_metrics=search_metrics,
+                        velocity=velocity,
                     )
                     stats["searches_completed"] += 1
                     return rows
@@ -2591,7 +2693,12 @@ async def main_async():
         tasks = [bounded_scan(s) for s in searches]
         results = await asyncio.gather(*tasks, return_exceptions=True)
         if reader.stopped:
-            raise CatalogUnavailable(reader.stopped)
+            # Vinted a freiné en cours de route : les annonces déjà lues
+            # restent valables, on les traite au lieu de tout perdre.
+            if not any(isinstance(res, list) and res for res in results):
+                raise CatalogUnavailable(reader.stopped)
+            stats["stopped_early"] = 1
+            LOGGER.warning("%s Candidats déjà lus conservés.", reader.stopped)
 
         candidates = []
         for search, res in zip(searches, results):
@@ -2671,7 +2778,10 @@ async def main_async():
                 "TOP %s | score %.1f | %s | %s",
                 rank, candidate_rank(row), row["title"][:60], row["url"],
             )
-            if await ntfy_send(row, session):
+            # Sans NTFY_TOPIC (usage local avec l'interface), l'alerte est
+            # enregistrée quand même : c'est l'interface qui l'affiche.
+            local_only = not os.getenv("NTFY_TOPIC", "").strip()
+            if local_only or await ntfy_send(row, session):
                 clean_row = {key: value for key, value in row.items() if not key.startswith("_")}
                 append_alert(clean_row)
                 stats["notifications_sent"] += 1
@@ -2684,6 +2794,13 @@ async def main_async():
         total_alerts = len(selected)
 
         state_started = time.perf_counter()
+        velocity.save()
+        if stats.get("vanished_listings"):
+            LOGGER.info(
+                "Ventes repérées | %s annonces disparues | %s en moins de %s min",
+                stats["vanished_listings"], stats.get("vanished_fast", 0),
+                cfg.get("fast_sale_minutes", 30),
+            )
         save_cycle_state(
             seen_ids, seen_meta, cfg.get("_next_scan_cursor", scan_cursor),
             price_history,

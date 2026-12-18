@@ -34,6 +34,11 @@ def seller_is_allowed(item, cfg):
         raise ValueError('min_seller_rating doit être entre 0 et 5')
     rating = seller_rating(item, cfg)
     if rating is None:
+        # Depuis fin 2026 le catalogue public n'affiche plus la note : sans
+        # cette option, plus aucune annonce ne passerait. Rien n'est inventé,
+        # l'annonce passe simplement sans note.
+        if cfg.get('allow_missing_seller_rating', False):
+            return True, None, ''
         return False, None, 'missing'
     if rating < threshold:
         return False, rating, 'low'

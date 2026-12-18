@@ -17,7 +17,12 @@ TOKEN_RE = re.compile(r"[a-z0-9]+")
 
 
 def _plain(value: object) -> str:
-    text = unicodedata.normalize("NFKD", str(value or ""))
+    return _plain_cached(str(value or ""))
+
+
+@lru_cache(maxsize=65536)
+def _plain_cached(value: str) -> str:
+    text = unicodedata.normalize("NFKD", value)
     text = "".join(char for char in text if not unicodedata.combining(char))
     # Une apostrophe au milieu d'un mot ne doit pas créer un token isolé :
     # « Assassin's Creed » doit rejoindre le terme « assassins creed ».
@@ -62,8 +67,38 @@ def allowed_distance(token: str) -> int:
 
 
 def _normalise_vocabulary(terms) -> tuple[str, ...]:
-    values = {_plain(term) for term in terms if _plain(term)}
+    # Le vocabulaire (~2 000 termes) est le même pour toutes les annonces :
+    # sous forme de tuple, il n'est normalisé qu'une fois.
+    if isinstance(terms, tuple):
+        return _normalise_vocabulary_cached(terms)
+    return _normalise_vocabulary_cached(tuple(terms))
+
+
+@lru_cache(maxsize=32)
+def _normalise_vocabulary_cached(terms: tuple) -> tuple[str, ...]:
+    values = {plain for plain in map(_plain, terms) if plain}
     return tuple(sorted(values))
+
+
+@lru_cache(maxsize=32)
+def _vocabulary_parts(vocabulary: tuple[str, ...]):
+    """Mots seuls, expressions, et ensemble pour les tests d'appartenance."""
+    single_words = tuple(term for term in vocabulary if " " not in term)
+    phrases = tuple(term for term in vocabulary if " " in term)
+    return (_prepare(single_words), _prepare(single_words + phrases),
+            frozenset(single_words))
+
+
+def _prepare(candidates):
+    """Calcule une fois la tolérance de chaque terme et les range par
+    longueur : seuls les termes de longueur proche (±2) sont comparés."""
+    buckets: dict[int, list[tuple[str, str, int]]] = {}
+    for candidate in candidates:
+        compact = candidate.replace(" ", "")
+        limit = allowed_distance(compact)
+        if limit:
+            buckets.setdefault(len(compact), []).append((candidate, compact, limit))
+    return buckets
 
 
 def build_rule_vocabulary(rule_index, extra_terms=()) -> tuple[str, ...]:
@@ -86,21 +121,24 @@ def build_rule_vocabulary(rule_index, extra_terms=()) -> tuple[str, ...]:
     return _normalise_vocabulary(terms)
 
 
-def _unique_best(token: str, candidates: tuple[str, ...]):
+def _unique_best(token: str, candidates):
+    """Seul terme le plus proche dans la tolérance, ou None si ambigu."""
+    if not isinstance(candidates, dict):
+        candidates = _prepare(candidates)
     best_distance = None
     best = []
-    for candidate in candidates:
-        compact = candidate.replace(" ", "")
-        limit = allowed_distance(compact)
-        if not limit or abs(len(token) - len(compact)) > limit:
-            continue
-        distance = levenshtein_distance(token, compact, limit)
-        if distance > limit:
-            continue
-        if best_distance is None or distance < best_distance:
-            best_distance, best = distance, [candidate]
-        elif distance == best_distance:
-            best.append(candidate)
+    size = len(token)
+    for length in range(size - 2, size + 3):   # la tolérance max est 2
+        for candidate, compact, limit in candidates.get(length, ()):
+            if abs(size - length) > limit:
+                continue
+            distance = levenshtein_distance(token, compact, limit)
+            if distance > limit:
+                continue
+            if best_distance is None or distance < best_distance:
+                best_distance, best = distance, [candidate]
+            elif distance == best_distance:
+                best.append(candidate)
     return best[0] if best_distance is not None and len(best) == 1 else None
 
 
@@ -110,8 +148,7 @@ def _canonicalize_cached(value: str, vocabulary: tuple[str, ...]) -> str:
     if not tokens or not vocabulary:
         return " ".join(tokens)
 
-    single_words = tuple(term for term in vocabulary if " " not in term)
-    phrases = tuple(term for term in vocabulary if " " in term)
+    single_buckets, all_buckets, single_set = _vocabulary_parts(vocabulary)
     output = []
     index = 0
     while index < len(tokens):
@@ -119,7 +156,7 @@ def _canonicalize_cached(value: str, vocabulary: tuple[str, ...]) -> str:
         # contient le mot joint, sans maintenir un alias spécial.
         if index + 1 < len(tokens):
             joined = tokens[index] + tokens[index + 1]
-            joined_match = _unique_best(joined, single_words)
+            joined_match = _unique_best(joined, single_buckets)
             if joined_match and levenshtein_distance(
                     joined, joined_match, allowed_distance(joined_match)) == 0:
                 output.append(joined_match)
@@ -127,12 +164,12 @@ def _canonicalize_cached(value: str, vocabulary: tuple[str, ...]) -> str:
                 continue
 
         token = tokens[index]
-        if token in single_words:
+        if token in single_set:
             output.append(token)
             index += 1
             continue
 
-        replacement = _unique_best(token, single_words + phrases)
+        replacement = _unique_best(token, all_buckets)
         if replacement:
             output.extend(replacement.split())
         else:
