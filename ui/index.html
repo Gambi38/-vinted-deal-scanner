@@ -2,7 +2,12 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="MBK Scanner">
+<meta name="theme-color" content="#0d1014">
 <title>MBK Scanner</title>
 <style>
   :root {
@@ -89,7 +94,7 @@
 
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
   .two { display: grid; grid-template-columns: minmax(320px, 420px) 1fr; gap: 16px; align-items: start; }
-  @media (max-width: 900px) { .two { grid-template-columns: 1fr; } .kpis { display: none; } }
+  @media (max-width: 900px) { .two { grid-template-columns: 1fr; } }
   form .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
   form .full { grid-column: 1 / -1; }
   form label.f { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
@@ -112,6 +117,36 @@
     height: 460px; overflow: auto; font: 12px/1.5 Consolas, "Cascadia Mono", monospace; white-space: pre-wrap; word-break: break-word;
   }
   .log .hit { color: var(--accent); } .log .sold { color: var(--hot); } .log .err { color: var(--bad); }
+
+  /* ---------- iPhone / iPad ---------- */
+  header { padding-top: max(12px, env(safe-area-inset-top)); }
+  @media (max-width: 900px) {
+    header { flex-wrap: wrap; gap: 8px 16px; padding: max(10px, env(safe-area-inset-top)) 14px 8px; }
+    nav { order: 3; width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+    nav::-webkit-scrollbar { display: none; }
+    nav button { flex: 0 0 auto; padding: 9px 12px; }
+    .kpis { display: flex; gap: 14px; }
+    .kpi .v { font-size: 15px; }
+    .kpi .l { font-size: 9px; }
+    .kpi:nth-child(2) { display: none; }
+    main { padding: 14px 12px calc(40px + env(safe-area-inset-bottom)); }
+    .grid { grid-template-columns: 1fr; gap: 12px; }
+    .toolbar input[type=search] { min-width: 100%; }
+    .card .img { height: 190px; }
+    .actions .btn { padding: 10px 12px; font-size: 14px; }   /* cibles tactiles */
+    form .row { grid-template-columns: 1fr 1fr; }
+    pre.log { height: 320px; }
+    table { font-size: 13px; }
+    th, td { padding: 8px 6px; }
+    .panel { padding: 14px; }
+  }
+  @media (max-width: 420px) {
+    .kpi:nth-child(4) .l { display: none; }
+    #speed table th:nth-child(5), #speed table td:nth-child(5),
+    #speed table th:nth-child(3), #speed table td:nth-child(3) { display: none; }
+  }
+  /* champs ≥ 16 px : Safari ne zoome plus quand on touche un champ */
+  @media (pointer: coarse) { input, select { font-size: 16px; } }
 
   .toast {
     position: fixed; bottom: 20px; right: 20px; background: var(--panel-2); border: 1px solid var(--line);
@@ -235,6 +270,15 @@
         <div class="toolbar">
           <button class="btn primary" id="scan-loop">Lancer en continu</button>
           <button class="btn" id="scan-once">Un seul passage</button>
+        </div>
+        <div id="mobile-box" hidden style="margin-top:18px">
+          <h2>Sur ton iPhone / iPad</h2>
+          <p class="hint" style="margin-top:0">Sur le même Wi-Fi que ce PC, ouvre ce lien dans Safari, puis
+            Partager › « Sur l'écran d'accueil ». Ne le partage pas : il donne accès au bot.</p>
+          <div class="toolbar" style="margin:0">
+            <input id="mobile-url" readonly style="flex:1;min-width:0">
+            <button class="btn small" id="mobile-copy">Copier</button>
+          </div>
         </div>
         <h2 style="margin-top:18px">Tâches</h2>
         <div class="jobs" id="jobs"></div>
@@ -481,6 +525,15 @@ async function pollLog() {
     if (r.job.kind === "cheapest" && r.job.result && state.cheapJob === r.job.id) renderCheapest(r.job.result);
   } catch (_) {}
 }
+
+api("/api/mobile").then(m => {
+  if (!m.url) return;
+  $("#mobile-box").hidden = false;
+  $("#mobile-url").value = m.url;
+  $("#mobile-copy").onclick = () => navigator.clipboard.writeText(m.url).then(() => toast("Lien copié"));
+}).catch(() => {});
+// Les notifications web ne marchent pas en http sur iPhone : on masque l'option.
+if (!("Notification" in window)) $("#f-notif").closest("label").hidden = true;
 
 $("#scan-loop").onclick = () => startJob({kind: "scan", loop: true, pause: 60});
 $("#scan-once").onclick = () => startJob({kind: "scan"});

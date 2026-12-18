@@ -59,5 +59,37 @@ class FileCacheTests(unittest.TestCase):
             self.assertEqual(dashboard.cached_by_mtime("t", [path], build), 2)
 
 
+class MobileAccessTests(unittest.IsolatedAsyncioTestCase):
+    TOKEN = "code-secret-de-test-1234"
+
+    async def call(self, path="/", remote="192.168.1.20", cookies=None):
+        from aiohttp.test_utils import make_mocked_request
+        headers = {"Cookie": "; ".join(f"{k}={v}" for k, v in (cookies or {}).items())}
+        request = make_mocked_request("GET", path, headers=headers).clone(remote=remote)
+        guard = dashboard.make_token_guard(self.TOKEN)
+
+        async def handler(_request):
+            return web.Response(text="ok")
+        try:
+            return await guard(request, handler)
+        except web.HTTPException as exc:
+            return exc
+
+    async def test_pc_needs_no_code(self):
+        self.assertEqual((await self.call(remote="127.0.0.1")).status, 200)
+
+    async def test_phone_without_code_is_refused(self):
+        self.assertEqual((await self.call()).status, 401)
+        self.assertEqual((await self.call(cookies={dashboard.TOKEN_COOKIE: "faux"})).status, 401)
+        self.assertEqual((await self.call("/?code=faux")).status, 401)
+
+    async def test_code_link_sets_cookie_then_cookie_is_enough(self):
+        response = await self.call(f"/?code={self.TOKEN}")
+        self.assertEqual(response.status, 302)
+        self.assertEqual(response.cookies[dashboard.TOKEN_COOKIE].value, self.TOKEN)
+        ok = await self.call(cookies={dashboard.TOKEN_COOKIE: self.TOKEN})
+        self.assertEqual(ok.status, 200)
+
+
 if __name__ == "__main__":
     unittest.main()

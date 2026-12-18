@@ -13,9 +13,13 @@ from __future__ import annotations
 import argparse
 import asyncio
 import csv
+import hmac
+import ipaddress
 import itertools
 import json
 import os
+import secrets
+import socket
 import subprocess
 import sys
 import time
@@ -355,6 +359,65 @@ async def same_origin_only(request, handler):
     return await handler(request)
 
 
+# ------------------------------------------------------------- accès mobile
+
+TOKEN_PATH = DATA_DIR / "code_acces_mobile.txt"
+TOKEN_COOKIE = "mbk_acces"
+
+
+def access_token():
+    """Code d'accès des iPhone/iPad, créé une fois et gardé dans runtime_data/."""
+    try:
+        token = TOKEN_PATH.read_text(encoding="utf-8").strip()
+    except OSError:
+        token = ""
+    if len(token) < 16:
+        token = secrets.token_urlsafe(18)
+        TOKEN_PATH.parent.mkdir(parents=True, exist_ok=True)
+        TOKEN_PATH.write_text(token, encoding="utf-8")
+    return token
+
+
+def is_local(request):
+    try:
+        return ipaddress.ip_address(request.remote or "").is_loopback
+    except ValueError:
+        return False
+
+
+def make_token_guard(token):
+    """Le PC passe librement ; un autre appareil doit présenter le code une
+    fois (lien ?code=…), qui devient un cookie valable un an."""
+    @web.middleware
+    async def token_guard(request, handler):
+        if is_local(request):
+            return await handler(request)
+        given = request.query.get("code", "")
+        if given and hmac.compare_digest(given, token):
+            response = web.HTTPFound("/")
+            response.set_cookie(TOKEN_COOKIE, token, max_age=365 * 86400,
+                                httponly=True, samesite="Strict")
+            raise response
+        if hmac.compare_digest(request.cookies.get(TOKEN_COOKIE, ""), token):
+            return await handler(request)
+        raise web.HTTPUnauthorized(
+            text="MBK Scanner : ouvre le lien avec le code d'accès affiché sur le PC.",
+        )
+    return token_guard
+
+
+def lan_address():
+    """Adresse du PC sur le Wi-Fi (aucun paquet n'est envoyé)."""
+    probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        probe.connect(("10.255.255.255", 1))
+        return probe.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+    finally:
+        probe.close()
+
+
 async def page(_request):
     return web.FileResponse(UI_PATH, headers={"Cache-Control": "no-store"})
 
@@ -371,6 +434,18 @@ async def overview(request):
             manager.jobs.values(), key=lambda j: j.started, reverse=True)],
         "base_url": base_url(),
         "now": time.time(),
+    })
+
+
+async def mobile_link(request):
+    """Lien à ouvrir sur l'iPhone/iPad : montré uniquement sur le PC."""
+    token = request.app.get("token")
+    if not token or not is_local(request):
+        return web.json_response({"enabled": bool(token), "url": None})
+    port = request.url.port or 8765
+    return web.json_response({
+        "enabled": True,
+        "url": f"http://{lan_address()}:{port}/?code={token}",
     })
 
 
@@ -439,9 +514,14 @@ async def feedback(request):
     return web.json_response({"saved": True})
 
 
-def create_app():
-    app = web.Application(middlewares=[same_origin_only])
+def create_app(token=None):
+    middlewares = [same_origin_only]
+    if token:
+        middlewares.insert(0, make_token_guard(token))
+    app = web.Application(middlewares=middlewares)
     app["jobs"] = JobManager()
+    app["token"] = token
+    app.router.add_get("/api/mobile", mobile_link)
     app.router.add_get("/", page)
     app.router.add_get("/api/overview", overview)
     app.router.add_post("/api/jobs", start_job)
@@ -460,13 +540,24 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Interface locale du bot Vinted")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--mobile", action="store_true",
+                        help="Accessible aussi depuis l'iPhone/iPad sur le même Wi-Fi")
     args = parser.parse_args(argv)
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     url = f"http://127.0.0.1:{args.port}"
     print(f"MBK Scanner : {url}  (Ctrl+C pour arrêter)", flush=True)
+    token = None
+    host = "127.0.0.1"
+    if args.mobile:
+        token, host = access_token(), "0.0.0.0"
+        mobile_url = f"http://{lan_address()}:{args.port}/?code={token}"
+        print("\nSur ton iPhone / iPad (même Wi-Fi), ouvre dans Safari :", flush=True)
+        print(f"    {mobile_url}\n", flush=True)
+        print("Puis Partager > « Sur l'écran d'accueil » pour l'avoir comme une appli.", flush=True)
+        print("Si Windows demande l'accès réseau, autorise « Réseaux privés ».\n", flush=True)
     if not args.no_browser:
         webbrowser.open(url)
-    web.run_app(create_app(), host="127.0.0.1", port=args.port, print=None)
+    web.run_app(create_app(token), host=host, port=args.port, print=None)
 
 
 if __name__ == "__main__":

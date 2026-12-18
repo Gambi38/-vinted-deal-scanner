@@ -24,6 +24,18 @@ L'interface s'ouvre sur http://127.0.0.1:8765 (accessible uniquement depuis ton 
   Le scanner classe ces produits en premier.
 - **Moteur** : lance le scanner général (un passage ou en continu) et affiche les journaux.
 
+## Sur iPhone / iPad
+
+`lancer_interface.bat` rend l'interface accessible sur le Wi-Fi de la maison
+(`python dashboard.py --mobile`). Le lien à ouvrir dans Safari s'affiche dans la fenêtre
+noire et dans l'onglet **Moteur** (« Sur ton iPhone / iPad »). Il contient un code d'accès
+(`runtime_data/code_acces_mobile.txt`) : sans lui, l'interface refuse l'appareil. Une fois
+ouvert, Partager › « Sur l'écran d'accueil » l'installe comme une appli. Le PC doit rester
+allumé avec l'interface lancée.
+
+Au premier lancement, Windows demande l'accès réseau : autorise « Réseaux privés ».
+Pour changer le code, supprime `code_acces_mobile.txt` et relance.
+
 ## Vitesse de vente
 
 `velocity.py` compare chaque lecture « plus récent d'abord » à la précédente : une annonce
