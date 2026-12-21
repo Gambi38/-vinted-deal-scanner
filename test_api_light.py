@@ -45,11 +45,17 @@ class ApiOnlyTests(unittest.TestCase):
         self.assertEqual(cfg["catalog_per_page"], 50)
         self.assertEqual(cfg["max_items_per_search"], 100)
         self.assertEqual(cfg["max_catalog_items_per_run"], 2500)
-        self.assertEqual(cfg["max_searches_per_run"], 30)
-        self.assertEqual(cfg["precision_searches_per_run"], 16)
+        # Mode discret depuis le 21/12/2026 (blocage HTTP 403 de Vinted).
+        self.assertEqual(cfg["max_searches_per_run"], 14)
+        self.assertEqual(cfg["precision_searches_per_run"], 6)
         self.assertEqual(cfg["precision_min_demand_score"], 5)
-        self.assertEqual(cfg["cycles_per_workflow"], 6)
+        self.assertEqual(cfg["cycles_per_workflow"], 1)
         self.assertEqual(cfg["seconds_between_cycles"], 55)
+        pages_per_pass = (cfg["max_searches_per_run"] * cfg["snipe_max_pages"]
+                          + cfg["exploration_searches_per_run"] + cfg["detail_reads_per_cycle"]
+                          + cfg["sale_checks_per_cycle"] + 1)
+        pages_per_hour = pages_per_pass * cfg["cycles_per_workflow"] * 3600 / cfg["scan_pause_seconds"]
+        self.assertLessEqual(pages_per_hour, 150)
         self.assertEqual(cfg["smartphone_buy_price_multiplier"], 0.80)
         self.assertEqual(cfg["max_alerts_per_run"], 20)
         self.assertEqual(cfg["max_alerts_per_category"], 10)
@@ -57,12 +63,12 @@ class ApiOnlyTests(unittest.TestCase):
         self.assertEqual(cfg["price_drop_max_age_hours"], 0.5)
         self.assertIn("jeu switch", cfg["always_search_queries"])
         self.assertTrue(cfg["snipe_mode"])
-        self.assertEqual(cfg["snipe_max_pages"], 2)
+        self.assertEqual(cfg["snipe_max_pages"], 1)    # mode discret
         self.assertEqual(cfg["api_budget_max_requests_per_cycle"], 46)
         self.assertEqual(cfg["min_candidate_score"], 2.5)
         self.assertEqual(cfg["popularity_penalty_cap"], 1.0)
         self.assertLessEqual(cfg["request_delay_max_seconds"], 1.2)
-        self.assertEqual(cfg["api_max_concurrency"], 3)
+        self.assertEqual(cfg["api_max_concurrency"], 1)    # mode discret : une page à la fois
 
     def test_workflow_session_repeats_three_cycles(self):
         cfg = {

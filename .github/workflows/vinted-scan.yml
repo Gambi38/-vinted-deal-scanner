@@ -2,8 +2,12 @@ name: Vinted WEB V18
 
 "on":
   workflow_dispatch:
-  schedule:
-    - cron: "*/10 * * * *"
+  # EN PAUSE depuis le 21/12/2026 : Vinted refuse ce scanner (HTTP 403) et chaque
+  # passage échouait en ~1 min ; insister risque de prolonger le blocage.
+  # Lancement manuel toujours possible (onglet Actions > Run workflow).
+  # Pour reprendre, remettre les deux lignes suivantes :
+  # schedule:
+  #   - cron: "*/10 * * * *"
 
 permissions:
   contents: read
