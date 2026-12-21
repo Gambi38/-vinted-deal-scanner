@@ -12,11 +12,36 @@ import io
 from functools import lru_cache
 from pathlib import Path
 
+from photo_text import PhotoTextEvidence, recognize_photo_text
+
+
+_DAMAGE_LABELS = {"damaged", "poor", "broken", "parts", "mauvais",
+                  "endommage", "endommagé", "abime", "abîmé"}
+_MAX_PIXELS = 20_000_000
+
+
+def _quality_metrics(image):
+    from PIL import ImageChops, ImageStat
+
+    gray = image.convert("L")
+    gray.thumbnail((768, 768))
+    stats = ImageStat.Stat(gray)
+    width, height = gray.size
+    dx = (ImageStat.Stat(ImageChops.difference(
+        gray.crop((0, 0, width - 1, height)), gray.crop((1, 0, width, height)),
+    )).mean[0] if width > 1 else 0.0)
+    dy = (ImageStat.Stat(ImageChops.difference(
+        gray.crop((0, 0, width, height - 1)), gray.crop((0, 1, width, height)),
+    )).mean[0] if height > 1 else 0.0)
+    return stats.mean[0], stats.stddev[0], dx + dy
+
 
 def _softmax(values):
     import numpy as np
 
     values = np.asarray(values, dtype=np.float32).reshape(-1)
+    if not values.size or not np.isfinite(values).all():
+        raise ValueError("sortie ONNX vide ou non finie")
     # Certains modèles exportent des probabilités, d'autres des logits.
     if (values.size and np.all(values >= 0) and np.all(values <= 1) and
             abs(float(values.sum()) - 1.0) <= 1e-3):
@@ -41,16 +66,18 @@ def _load_onnx_session(model_path: str):
 class PhotoConditionAnalyzer:
     def __init__(self, model_path=None, labels=(), confidence_threshold=0.70,
                  min_resolution=320, blur_threshold=4.0,
-                 max_download_bytes=5_000_000):
+                 max_download_bytes=5_000_000, ocr_enabled=True):
         self.model_path = str(model_path or "")
         self.labels = tuple(str(label) for label in labels)
         self.confidence_threshold = float(confidence_threshold)
         self.min_resolution = max(64, int(min_resolution))
         self.blur_threshold = max(0.1, float(blur_threshold))
         self.max_download_bytes = max(100_000, int(max_download_bytes))
+        self.ocr_enabled = bool(ocr_enabled)
         try:
             self.onnx_session = _load_onnx_session(self.model_path)
-        except (ImportError, OSError, RuntimeError, ValueError):
+        except Exception:
+            # ONNX Runtime can raise backend-specific exception classes.
             self.onnx_session = None
 
     @property
@@ -86,26 +113,24 @@ class PhotoConditionAnalyzer:
         output = self.onnx_session.run(None, {input_meta.name: array})[0]
         probabilities = _softmax(output)
         index = int(probabilities.argmax())
-        label = self.labels[index] if index < len(self.labels) else f"class_{index}"
-        return label, round(float(probabilities[index]), 4)
+        if probabilities.size != len(self.labels):
+            raise ValueError("sortie ONNX et liste des classes incompatibles")
+        return self.labels[index], round(float(probabilities[index]), 4)
 
     def analyze_bytes(self, content: bytes) -> dict:
-        import numpy as np
-        from PIL import Image, UnidentifiedImageError
+        from PIL import Image, ImageOps
 
         if not content or len(content) > self.max_download_bytes:
             return {"status": "invalid", "risks": ["photo absente ou trop volumineuse"]}
         try:
-            image = Image.open(io.BytesIO(content)).convert("RGB")
-        except (OSError, UnidentifiedImageError):
+            with Image.open(io.BytesIO(content)) as source:
+                if source.width * source.height > _MAX_PIXELS:
+                    return {"status": "invalid", "risks": ["photo trop volumineuse en pixels"]}
+                image = ImageOps.exif_transpose(source).convert("RGB")
+        except (OSError, ValueError, Image.DecompressionBombError):
             return {"status": "invalid", "risks": ["photo illisible"]}
 
-        gray = np.asarray(image.convert("L"), dtype=np.float32)
-        brightness = float(gray.mean())
-        contrast = float(gray.std())
-        dx = float(np.abs(np.diff(gray, axis=1)).mean()) if gray.shape[1] > 1 else 0.0
-        dy = float(np.abs(np.diff(gray, axis=0)).mean()) if gray.shape[0] > 1 else 0.0
-        sharpness = dx + dy
+        brightness, contrast, sharpness = _quality_metrics(image)
         risks = []
         if min(image.size) < self.min_resolution:
             risks.append("photo basse résolution")
@@ -118,9 +143,21 @@ class PhotoConditionAnalyzer:
         if sharpness < self.blur_threshold:
             risks.append("photo possiblement floue")
 
-        label, confidence = self._onnx_predict(image)
-        if (self.model_loaded and confidence >= self.confidence_threshold and
-                label.lower() in {"damaged", "poor", "broken", "parts", "mauvais"}):
+        label, confidence, model_status = "unknown", 0.0, "unavailable"
+        if self.model_loaded:
+            try:
+                label, confidence = self._onnx_predict(image)
+                model_status = "ok"
+            except Exception:
+                # The optional state model must not disable quality or OCR.
+                model_status = "error"
+        if self.ocr_enabled:
+            ocr = recognize_photo_text(image)
+        else:
+            ocr = PhotoTextEvidence("disabled")
+
+        if (model_status == "ok" and confidence >= self.confidence_threshold and
+                label.casefold() in _DAMAGE_LABELS):
             risks.append(f"modèle photo: état {label} ({confidence:.0%})")
         return {
             "status": "ok",
@@ -131,7 +168,11 @@ class PhotoConditionAnalyzer:
             "sharpness": round(sharpness, 1),
             "condition": label,
             "confidence": confidence,
-            "model_used": self.model_loaded,
+            "model_used": model_status == "ok",
+            "model_status": model_status,
+            "ocr_status": ocr.status,
+            "ocr_models": list(ocr.models),
+            "ocr_language": ocr.language,
             "risks": risks,
         }
 
@@ -148,7 +189,13 @@ class PhotoConditionAnalyzer:
                 content_length = response.headers.get("Content-Length")
                 if content_length and int(content_length) > self.max_download_bytes:
                     return {"status": "invalid", "risks": ["photo trop volumineuse"]}
-                content = await response.read()
+                # Bound payloads even when there is no trustworthy Content-Length.
+                body = bytearray()
+                async for chunk in response.content.iter_chunked(64 * 1024):
+                    body.extend(chunk)
+                    if len(body) > self.max_download_bytes:
+                        return {"status": "invalid", "risks": ["photo trop volumineuse"]}
+                content = bytes(body)
         except (OSError, asyncio.TimeoutError, ValueError, TypeError) as exc:
             return {"status": "error", "risks": [f"analyse photo impossible: {exc}"]}
         return await asyncio.to_thread(self.analyze_bytes, content)
@@ -166,7 +213,8 @@ async def enrich_rows_with_photos(rows, session, analyzer, max_images=6,
             )
 
     results = await asyncio.gather(*(one(row) for row in selected), return_exceptions=True)
-    summary = {"analysed": 0, "failed": 0, "flagged": 0, "model_used": analyzer.model_loaded}
+    summary = {"analysed": 0, "failed": 0, "flagged": 0,
+               "model_used": False, "ocr_identified": 0}
     for row, result in zip(selected, results):
         if isinstance(result, Exception):
             summary["failed"] += 1
@@ -182,12 +230,21 @@ async def enrich_rows_with_photos(rows, session, analyzer, max_images=6,
             row["risk"] = "; ".join(filter(None, (row.get("risk"), row["photo_risk"])))
         row["photo_condition"] = result.get("condition", "unknown")
         row["photo_confidence"] = result.get("confidence", 0)
+        row["photo_ocr_status"] = result.get("ocr_status", "unavailable")
+        row["photo_ocr_models"] = result.get("ocr_models", [])
+        row["photo_ocr_language"] = result.get("ocr_language")
+        summary["model_used"] = summary["model_used"] or bool(result.get("model_used"))
+        summary["ocr_identified"] += bool(row["photo_ocr_models"])
         row["photo_quality"] = {
             key: result.get(key) for key in (
                 "width", "height", "brightness", "contrast", "sharpness",
             ) if result.get(key) is not None
         }
-        if (result.get("model_used") and risks and
+        # A poor photograph is not evidence that the object itself is damaged.
+        if (result.get("model_used") and
+                str(row["photo_condition"]).casefold() in _DAMAGE_LABELS and
                 result.get("confidence", 0) >= analyzer.confidence_threshold):
             row["photo_condition_penalty"] = 100
+        else:
+            row.pop("photo_condition_penalty", None)
     return summary

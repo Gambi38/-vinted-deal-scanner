@@ -45,6 +45,13 @@ LIVE_FALSE_POSITIVES = [
     ("Soporte mando PS5 GTA VI coche morado Vice City DualSense", 12.0),
     # 18/12/2026 : jeu DS pris pour une console 2DS (liste de compatibilité).
     ("Leçons de cuisine – Nintendo DS / 3DS / 2DS", 4.9),
+    # 18/12/2026, relevés dans les alertes et pistes du jour :
+    ("Adesivi per dualsens effetto carbonio", 7.0),
+    ("Kit adesivi per dualsens effetto carbonio", 7.0),
+    ("Kit 2 Batterie Ricaricabili 6200mWh + Caricatore Controller Xbox Series", 12.0),
+    ("Porte-clé cartouche N64 Zelda Ocarina of time gold", 6.0),
+    ("McDonald's jouet Happy Meal Mario Kart 8 Deluxe", 5.0),
+    ("Crisis Core: Final Fantasy VII Reunion", 9.8),
 ]
 
 # Vraies manettes qui doivent toujours passer.

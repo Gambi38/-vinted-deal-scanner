@@ -21,6 +21,7 @@ from web_catalog import WebCatalog, CatalogSession, CatalogUnavailable
 from seller_rating import seller_is_allowed
 from monitoring import build_workflow_report
 from photo_condition import PhotoConditionAnalyzer, enrich_rows_with_photos
+from visual_evidence import attach_visual_evidence
 from pricecharting_catalog import ReferenceCatalog
 from product_classifier import (
     CLASSIFIER_SCHEMA,
@@ -41,11 +42,12 @@ from sold_listings import SoldListingsProvider
 from universal_catalog import DeviceCatalog
 from velocity import SalesVelocity, describe_speed
 from id_clock import IdClock
+from market_prices import MarketReference
 from discovery import ComparableIndex, ExplorationPlanner, describe as describe_discovery
 from listing_analysis import (
     ACCESSOIRE as KIND_ACCESSORY, BOITE_VIDE as KIND_EMPTY_BOX,
-    CONSOLE_SEULE as KIND_ALONE, HS as STATE_BROKEN, POUR_PIECES as KIND_PARTS,
-    analyse as analyse_listing, estimated_resale_days, opportunity_value,
+    CONSOLE_SEULE as KIND_ALONE, HS as STATE_BROKEN, NON_TESTE as STATE_UNTESTED, POUR_PIECES as KIND_PARTS,
+    accessory_subject, analyse as analyse_listing, estimated_resale_days, opportunity_value,
 )
 from item_details import parse_item_page
 
@@ -112,7 +114,15 @@ LOGGER = logging.getLogger("vinted_api_light")
 
 SPACE_RE = re.compile(r"\s+")
 NUMERIC_TIMESTAMP_RE = re.compile(r"\d+(?:\.\d+)?")
-BUNDLE_COUNT_RE = re.compile(r"(?<!\d)(\d{1,2})(?!\d)")
+BUNDLE_COUNT_RE = re.compile(
+    r"(?<![\d.,])(\d{1,2})(?:\s*[-x×]\s*|\s+)"
+    r"(?:jeux?|games?|juegos?|jogos?|giochi?|spiele?|spellen?|spelletjes?)\b"
+)
+BUNDLE_CUE_RE = re.compile(r"\b(?:lot|pack|bundle|set|lote|paket|partij)\b")
+MULTI_ITEM_CUE_RE = re.compile(r"\b(?:lot|lote|bundle|partij|pack de|set of)\b")
+GAME_NOUN_RE = re.compile(r"\b(?:jeux?|games?|juegos?|jogos?|giochi?|spiele?|spellen?|spelletjes?)\b")
+WII_U_RE = re.compile(r"(?<!\w)wii[\s-]*u(?!\w)")
+SWITCH_2_RE = re.compile(r"(?<!\w)switch[\s-]*2(?!\w)")
 
 
 @lru_cache(maxsize=8192)
@@ -1225,6 +1235,13 @@ GAME_ACCESSORY_TERMS = frozenset((
     "keychain", "key chain", "portachiavi", "schlüsselanhänger",
     "schlusselanhanger", "code seul", "download code only", "jaquette seule",
     "cover only",
+    # Relevés en réel le 18/12/2026 (« Porte-clé cartouche N64 Zelda »,
+    # « McDonald's jouet Happy Meal Mario Kart 8 Deluxe »).
+    "porte-clé", "porte cle", "porte clé", "llavero", "sleutelhanger",
+    "jouet", "happy meal", "mcdonald", "mcdonald's", "mc donald", "kinder",
+    "toy", "speelgoed", "giocattolo", "juguete", "spielzeug",
+    "sticker", "stickers", "autocollant", "autocollants", "adesivi", "adesivo",
+    "aufkleber", "pegatina", "pegatinas",
     # Produits dérivés relevés dans historique_annonces.jsonl : ils portent le
     # nom exact du jeu et la plateforme, mais ne contiennent aucun jeu.
     "pin", "pins", "badge", "badges", "coin", "medallion", "médaillon",
@@ -1408,6 +1425,7 @@ KNOWN_GAME_TITLE_TERMS = frozenset((
 ))
 
 PLATFORM_FAMILIES = {
+    "SWITCH2": frozenset(("switch 2", "nintendo switch 2", "switch2")),
     "SWITCH": frozenset(("switch", "nintendo switch")),
     "PS5": frozenset(("ps5", "playstation 5")),
     "PS4": frozenset(("ps4", "playstation 4")),
@@ -1415,7 +1433,8 @@ PLATFORM_FAMILIES = {
     "PS2": frozenset(("ps2", "playstation 2")),
     "PS1": frozenset(("ps1", "playstation 1")),
     "XBOX": frozenset(("xbox", "xbox one", "xbox series")),
-    "WII": frozenset(("wii", "wii u")),
+    "WIIU": frozenset(("wii u", "wiiu")),
+    "WII": frozenset(("wii",)),
     "GAMECUBE": frozenset(("gamecube", "nintendo gamecube")),
     "3DS": frozenset(("3ds", "nintendo 3ds")),
     "DS": frozenset(("nintendo ds", "ds lite")),
@@ -1475,8 +1494,14 @@ CONSOLE_LISTING_SUFFIX_WORDS = frozenset((
 
 
 def _platform_families_in(text):
+    """Treat the suffix as part of the platform, not as a second platform."""
     text_n = norm(text)
-    return {
+    found = set()
+    for family, marker in (("WIIU", WII_U_RE), ("SWITCH2", SWITCH_2_RE)):
+        text_n, count = marker.subn(" ", text_n)
+        if count:
+            found.add(family)
+    return found | {
         family for family, aliases in PLATFORM_FAMILIES.items()
         if any(term_present_normalized(text_n, alias) for alias in aliases)
     }
@@ -1484,8 +1509,17 @@ def _platform_families_in(text):
 
 def _platform_conflict(title, allowed_platforms):
     mentioned = _platform_families_in(title)
-    wanted = _platform_families_in(" ".join(str(x) for x in allowed_platforms))
-    return bool(mentioned and wanted and mentioned.isdisjoint(wanted))
+    # Rule aliases are alternatives. Parse independently so "switch" and
+    # "switch 2" can both be allowed by a genuinely cross-platform rule.
+    wanted = set().union(*(_platform_families_in(x) for x in allowed_platforms))
+    return bool(mentioned and wanted and not mentioned <= wanted)
+
+
+def _bundle_game_counts(text):
+    # A model, sequel, edition year, storage figure or game title is not a
+    # count. Only take an explicit numeral attached to a word for games.
+    text = norm(text)
+    return {int(count) for count in BUNDLE_COUNT_RE.findall(text)}
 
 
 def _console_platform_preceded_by_product_name(title, rule):
@@ -1697,6 +1731,12 @@ def strict_product_type_check(source_search, rule, title, cfg=None, item_text=""
                      or term_present(title, "lot de")):
             return False, "protection ou périphérique vendu séparément"
     if product_type == "CONSOLE":
+        # A Nintendo name or a generic console keyword is not model evidence.
+        identity = " ".join((str(rule.get("label", "")), str(rule.get("model", "")),
+                             " ".join(map(str, rule.get("must_contain", [])))))
+        console_families = _platform_families_in(identity)
+        if console_families and _platform_conflict(title, (identity,)):
+            return False, "autre console ou plateformes mélangées"
         has_console_word = any(term_present(title, word) for word in (
             "console", "consola", "konsole",
         ))
@@ -1732,11 +1772,14 @@ def strict_product_type_check(source_search, rule, title, cfg=None, item_text=""
         accessory_included = battery_included or any(
             term_present(title, marker) for marker in ACCESSORY_INCLUDED_MARKERS
         )
+        if accessory_subject(title):
+            return False, "accessoire vendu seul"
         if battery_hit and not has_console_word and not battery_included:
             return False, "batterie seule, pas console"
         accessory_only = (
             _starts_with_term(title, CONSOLE_ACCESSORY_TERMS)
-            or any(term_present(title, word) for word in ACCESSORY_ONLY_MARKERS)
+            or any(term_present(title, word) for word in ACCESSORY_ONLY_MARKERS
+                   if word not in {"seul", "seule", "only"})
             or (accessory_hit and not has_console_word and not accessory_included)
         )
         if protective_cover_hit and not accessory_included:
@@ -1768,10 +1811,13 @@ def strict_product_type_check(source_search, rule, title, cfg=None, item_text=""
                 and not any(term_present(title, p) for p in platforms)):
             return False, "plateforme absente du titre"
         minimum = int(rule.get("bundle_min_items", 0) or 0)
+        counts = _bundle_game_counts(title)
         if minimum:
-            counts = [int(value) for value in BUNDLE_COUNT_RE.findall(norm(title))]
-            if not counts or max(counts) < minimum:
+            if len(counts) != 1 or next(iter(counts)) < minimum:
                 return False, "nombre de jeux du lot non confirmé"
+        elif (MULTI_ITEM_CUE_RE.search(norm(title))
+              or (BUNDLE_CUE_RE.search(norm(title)) and any(x > 1 for x in counts))):
+            return False, "lot ambigu, prix d'un jeu seul non comparable"
     elif product_type == "ACCESSORY":
         if any(term_present(title, word) for word in ACCESSORY_PART_TERMS):
             return False, "pièce d'accessoire seulement"
@@ -1789,6 +1835,8 @@ def strict_product_type_check(source_search, rule, title, cfg=None, item_text=""
             included = any(term_present(title, marker) for marker in (
                 "avec support", "avec socle", "+ support", "with stand", "met houder",
                 "con soporte", "con supporto", "manette avec",
+                "avec batterie", "+ batterie", "avec sa batterie", "with battery",
+                "met batterij", "con batteria", "mit akku",
             ))
             if holder and not included:
                 return False, f"support ou station de charge ({holder[0]}), pas manette"
@@ -2086,6 +2134,14 @@ CONTROLLER_HOLDER_TERMS = (
     "standaard", "stand", "base", "base de charge", "base di ricarica", "base ricarica",
     "ricarica", "carica", "charging", "charger", "cargador", "carregador", "expositor",
     "display", "wandhalterung", "3d gedruckt", "impression 3d", "imprimé 3d", "3d printed",
+    # Relevés en réel le 18/12/2026 : « Adesivi per dualsens », « Kit 2 Batterie
+    # Ricaricabili + Caricatore Controller ».
+    "sticker", "stickers", "autocollant", "autocollants", "adesivi", "adesivo",
+    "aufkleber", "pegatina", "pegatinas", "skin", "skins",
+    "batterie rechargeable", "batteries rechargeables", "kit batterie", "batterie",
+    "batteria", "batterie ricaricabili", "ricaricabili", "caricatore", "akku",
+    "pila", "pilas", "battery pack", "play and charge", "play & charge",
+    "thumb grip", "thumb grips", "capuchon", "capuchons",
 )   # Coques et housses ont leur propre règle (PROTECTIVE_COVER_TERMS), qui gère « avec ».
 
 
@@ -2098,6 +2154,20 @@ def wrong_listing_kind(kind, product_type):
     return kind == KIND_ACCESSORY and str(product_type or "").upper() != "ACCESSORY"
 
 
+def hold_for_review(row, reason):
+    """No working-item valuation when a key assumption has been disproved."""
+    row["_lead"] = True
+    row["statut"] = "A_VERIFIER"
+    row["price_zone"] = ""
+    for key in ("margin_low", "margin_high", "roi_low", "resale_low", "resale_high",
+                "max_offer", "opportunity_score", "valeur"):
+        row[key] = None
+    for key in ("risk", "doutes"):
+        existing = str(row.get(key) or "")
+        if reason not in existing:
+            row[key] = " | ".join(filter(None, (existing, reason)))
+
+
 async def enrich_with_details(rows, reader, limiter, cfg, stats):
     """Lit la page complète des meilleures annonces (description, état Vinted,
     photos, note du vendeur) et refait l'analyse avec ces preuves.
@@ -2108,9 +2178,11 @@ async def enrich_with_details(rows, reader, limiter, cfg, stats):
     déclencher le freinage de Vinted.
     """
     budget = int(cfg.get("detail_reads_per_cycle", 0) or 0)
-    if not budget or not rows:
+    if not rows:
         return
-    ordered = sorted(rows, key=lambda r: (bool(r.get("_lead")), -float(r.get("valeur") or 0)))
+    # Les jeux sans plateforme passent en premier : sans lecture, ils sont écartés.
+    ordered = sorted(rows, key=lambda r: (not r.get("_needs_platform"), bool(r.get("_lead")),
+                                          -float(r.get("valeur") or 0)))
     for row in ordered[:budget]:
         if reader.stopped:
             break
@@ -2122,6 +2194,17 @@ async def enrich_with_details(rows, reader, limiter, cfg, stats):
         if details["statut"] in ("vendue", "reservee", "retiree"):
             row["_drop"] = f"annonce {details['statut']}"
             continue
+        if row.get("_needs_platform"):
+            # « Minecraft » seul : la fiche dit si c'est Switch, PS4, Xbox…
+            seller_platform = details.get("plateforme")
+            platforms = (row.get("_matched_rule") or {}).get("platform_any") or []
+            if not seller_platform:
+                row["_drop"] = "jeu sans plateforme, ni dans le titre ni sur la fiche"
+                continue
+            if not any(term_present(seller_platform, p) for p in platforms):
+                row["_drop"] = f"autre plateforme sur la fiche : {seller_platform}"
+                continue
+            row["_needs_platform"] = False
         analysis = analyse_listing(
             row["title"], details["description"] or "", details["etat"],
             details["nb_photos"], product=row.get("model"),
@@ -2146,10 +2229,41 @@ async def enrich_with_details(rows, reader, limiter, cfg, stats):
             row["seller_rating"] = details["note_vendeur"]
         if details["age_heures"] is not None:
             # « Il y a 3 heures » sur la page : plus sûr que l'estimation par numéro.
-            row["age_minutes"] = max(int(row.get("age_minutes") or 0),
-                                     int(details["age_heures"] * 60))
+            page_age = float(details["age_heures"])
+            row["age_minutes"] = max(int(row.get("age_minutes") or 0), int(page_age * 60))
+            if page_age > float(cfg.get("max_listing_age_hours", .5)):
+                if page_age > float(cfg.get("lead_max_age_hours", 0) or 0):
+                    row["_drop"] = "page : annonce trop ancienne"
+                    continue
+                if row.get("statut") == "AFFAIRE":
+                    row["_lead"] = True
+                    row["statut"] = "PISTE"
+        page_price = _positive_price(details.get("prix"))
+        catalog_price = _positive_price(row.get("listing_price"))
+        if page_price is not None and catalog_price is not None and abs(page_price - catalog_price) >= .01:
+            target = _positive_price(row.get("target_price"))
+            if target is None:
+                rule = row.get("_matched_rule") or {}
+                reference = _positive_price(rule.get("resale_low"))
+                if reference is not None:
+                    target = reference * float(rule.get("max_buy_ratio", .5))
+            if target is not None and page_price > target:
+                row["_drop"] = f"page : prix {page_price:.2f} € supérieur au plafond {target:.2f} €"
+                continue
+            row["listing_price"] = round(page_price, 2)
+            row["total_buy_est"] = None
+            hold_for_review(row, "Le prix de la fiche diffère du catalogue : estimation à refaire")
         if analysis["doutes"]:
             row["risk"] = "; ".join(filter(None, [row.get("risk"), "DOUTE : " + analysis["doutes"][0]]))
+        if state == STATE_UNTESTED:
+            hold_for_review(row, "Appareil non testé : confirmer le fonctionnement avant d'estimer la marge")
+        elif details["statut"] == "inconnue":
+            hold_for_review(row, "Disponibilité non confirmée sur la fiche")
+    for row in rows:
+        if row.get("_needs_platform") and not row.get("_drop"):
+            # Fiche pas lue dans ce passage : plateforme non prouvée, on ne
+            # devine pas (un « Minecraft » à 6 € peut être un jeu Xbox 360).
+            row["_drop"] = "jeu sans plateforme dans le titre, fiche non lue"
     kept = [row for row in rows if not row.get("_drop")]
     for row in rows:
         if row.get("_drop"):
@@ -2169,6 +2283,17 @@ def match_listing(title, price, cfg, search=None, item_text="",
     reconnu, et renseignée quand un produit a été reconnu puis refusé (type,
     plateforme exclue) : l'annonce peut alors être marquée comme vue.
     """
+    if cfg.get("strict_product_type", True):
+        # Discovery also prices listings by comparables. Do not send clearly
+        # incompatible Nintendo generations or platformless multi-game lots
+        # there just because no catalog rule matched.
+        families = _platform_families_in(title)
+        title_n = norm(title)
+        if len(families & {"WII", "WIIU", "SWITCH", "SWITCH2"}) > 1:
+            return None, None, "plateformes Nintendo mélangées, identification manuelle"
+        if (BUNDLE_CUE_RE.search(title_n) and GAME_NOUN_RE.search(title_n)
+                and not (families or _compatibility_list(title))):
+            return None, None, "lot de jeux sans plateforme confirmée"
     # Une correspondance PriceCharting exige le titre exact ET la
     # plateforme. Elle est évaluée avant les règles générales : un jeu
     # « Nintendo 64 Rampage » ne peut donc plus hériter du prix N64.
@@ -2190,6 +2315,11 @@ def match_listing(title, price, cfg, search=None, item_text="",
             rule_index, title, price, cfg,
         )
     if matched_rule is None or matched_search is None:
+        if cfg.get("strict_product_type", True) and BUNDLE_CUE_RE.search(norm(title)):
+            # An unconfirmed lot should not inherit the value of one product
+            # through the discovery fallback.
+            if MULTI_ITEM_CUE_RE.search(norm(title)) or GAME_NOUN_RE.search(norm(title)):
+                return None, None, "lot non identifié ou quantité non confirmée"
         return None, None, ""
 
     type_ok, type_reason = strict_product_type_check(
@@ -2203,13 +2333,29 @@ def match_listing(title, price, cfg, search=None, item_text="",
     return matched_search, matched_rule, ""
 
 
+def _comparable_metadata(item):
+    user = item.get("user")
+    price = item.get("price")
+    seller = (user.get("id") if isinstance(user, dict) else None) or item.get("seller_id")
+    currency = item.get("currency") or item.get("currency_code")
+    if not currency and isinstance(price, dict):
+        currency = price.get("currency_code") or price.get("currencyCode") or price.get("currency")
+    status = next((name for flag, name in (("is_sold", "sold"), ("is_reserved", "reserved"),
+                   ("is_removed", "removed")) if item.get(flag) is True), None)
+    if status is None:
+        explicit_status = item.get("availability")
+        status = explicit_status if isinstance(explicit_status, str) else None
+    return {"seller_id": seller, "currency": currency if isinstance(currency, str) else None,
+            "status": status}
+
+
 async def scan_search(search, cfg, blacklist, seen_ids, seen_meta,
                       limiter, session, base_url, headers, stats,
                       rule_index=None, price_history=None, api_budget=None,
                       reference_catalog=None, device_catalog=None,
                       cycle_claimed_ids=None, claimed_lock=None,
                       search_metrics=None, velocity=None,
-                      comparables=None, discoveries=None):
+                      comparables=None, discoveries=None, market=None):
     query = search["query"]
     name = search.get("name", query)
     LOGGER.info(f"\n[API-TEST] {name} → {query}")
@@ -2253,7 +2399,8 @@ async def scan_search(search, cfg, blacklist, seen_ids, seen_meta,
         # Toute annonce lue sert de point de comparaison pour le radar.
         for item in items:
             comparables.add(item.get("id"), item.get("title", ""),
-                            _positive_price(item.get("price")), query=query)
+                            _positive_price(item.get("price")), query=query,
+                            **_comparable_metadata(item))
     if velocity is not None and items:
         # Lecture complète « plus récent d'abord », avant tout dédoublonnage :
         # elle signale les annonces DISPARUES (statut inconnu, à vérifier).
@@ -2397,6 +2544,22 @@ async def scan_search(search, cfg, blacklist, seen_ids, seen_meta,
             rule_index=rule_index, reference_catalog=reference_catalog,
             device_catalog=device_catalog,
         )
+        if matched_rule is None and not match_reason and market is not None:
+            # Produit reconnu mais au-dessus du plafond du CATALOGUE : avec la
+            # revente du marché (ex. Switch OLED 200 € sur Vinted, 155 € au
+            # catalogue), une annonce à 140 € peut être une vraie affaire.
+            identity_search, identity_rule, _ = match_listing(
+                title, IDENTITY_PRICE, cfg, search=search, item_text=item_text,
+                rule_index=rule_index, reference_catalog=reference_catalog,
+                device_catalog=device_catalog,
+            )
+            if identity_rule is not None:
+                adjusted, market_ref = market.adjust_rule(identity_rule)
+                market_ceiling = max_offer_price(adjusted, cfg) if market_ref else None
+                stretch = max(1.0, float(cfg.get("negotiate_max_ratio", 0) or 1.0))
+                if market_ceiling and price <= market_ceiling * stretch:
+                    matched_search, matched_rule = identity_search, identity_rule
+                    stats["rescued_by_market"] = stats.get("rescued_by_market", 0) + 1
         if matched_rule is None:
             stats["rejected_rule"] += 1
             if match_reason:
@@ -2405,8 +2568,30 @@ async def scan_search(search, cfg, blacklist, seen_ids, seen_meta,
             elif comparables is not None and discoveries is not None:
                 # Produit hors liste : comparé aux annonces semblables. Une
                 # « Découverte » n'est jamais une affaire validée.
-                found = comparables.evaluate(item_id, title, price)
+                metadata = _comparable_metadata(item)
+                found = comparables.evaluate(item_id, title, price, **metadata)
                 if found:
+                    # An item with a known identity but over its configured limit
+                    # must not escape that limit through off-list exploration.
+                    _, known, _ = match_listing(
+                        title, 0, cfg, search=search, item_text=item_text, rule_index=rule_index,
+                        reference_catalog=reference_catalog, device_catalog=device_catalog,
+                    )
+                    if known is None:
+                        # Product-first titles with an edition suffix may also
+                        # mention a game (e.g. "Switch OLED édition Zelda").
+                        # Recheck the hardware prefix without that suffix just
+                        # for ceiling enforcement, never for a resale estimate.
+                        prefix = re.split(r"\b(?:edition|editie|edicion|edizione|ausgabe)\b", norm(title), maxsplit=1)
+                        if len(prefix) == 2 and prefix[0].strip():
+                            _, known, _ = match_listing(
+                                prefix[0], 0, cfg, search=search, rule_index=rule_index,
+                                reference_catalog=reference_catalog, device_catalog=device_catalog,
+                            )
+                    if known is not None:
+                        stats["discovery_known_over_limit"] = stats.get("discovery_known_over_limit", 0) + 1
+                        mark_seen(seen_ids, search_seen_key(search, item_id), seen_meta)
+                        continue
                     stats["discoveries"] = stats.get("discoveries", 0) + 1
                     discoveries.append({
                         **found, "id": item_id, "title": title, "prix": price,
@@ -2444,7 +2629,11 @@ async def scan_search(search, cfg, blacklist, seen_ids, seen_meta,
             mark_seen(seen_ids, search_seen_key(search, item_id), seen_meta)
             continue
 
-        # 7. Scoring avec catalogue
+        # 7. Scoring : revente prudente du MARCHÉ Vinted quand il y a assez
+        # d'annonces de ce produit, sinon celle du catalogue.
+        market_ref = None
+        if market is not None:
+            matched_rule, market_ref = market.adjust_rule(matched_rule)
         total, resale_low, resale_high, margin_low, margin_high, roi_low = score_candidate(matched_rule, price, cfg)
         if margin_low is None:
             stats["rejected_profit"] += 1
@@ -2594,9 +2783,16 @@ async def scan_search(search, cfg, blacklist, seen_ids, seen_meta,
             "_lead": is_lead,
             "_matched_rule": matched_rule,
             "_product_type": product_type,
+            # Jeu dont le titre ne dit pas la plateforme : à confirmer sur la fiche.
+            "_needs_platform": bool(
+                product_type == "GAME" and matched_rule.get("platform_any")
+                and not any(term_present(title, p) for p in matched_rule["platform_any"])),
         }
 
         alerts.append(row)
+        if analysis["fonctionnement"]["valeur"] == STATE_UNTESTED:
+            hold_for_review(row, "Appareil non testé : confirmer le fonctionnement avant d'estimer la marge")
+            is_lead = True
         stats["leads" if is_lead else "candidates"] = (
             stats.get("leads" if is_lead else "candidates", 0) + 1)
         LOGGER.info(
@@ -2900,6 +3096,14 @@ async def main_async():
         velocity = SalesVelocity(
             VELOCITY_PATH, fast_minutes=cfg.get("fast_sale_minutes", 30),
         )
+        # Prix réels des annonces déjà lues, par produit (market_prices.py).
+        market = (MarketReference(velocity.items,
+                                  min_samples=cfg.get("market_min_samples", 8),
+                                  prudence=cfg.get("market_prudence", 0.90))
+                  if cfg.get("market_resale", True) else None)
+        if market is not None:
+            LOGGER.info("Revente au prix du marché | %s produits avec assez d'annonces",
+                        sum(1 for p in market.prices if market.reference(p)))
         cycle_claimed_ids = set()
         claimed_lock = asyncio.Lock()
         search_metrics = {}
@@ -2924,6 +3128,7 @@ async def main_async():
                         velocity=velocity,
                         comparables=comparables,
                         discoveries=discoveries,
+                        market=market,
                     )
                     stats["searches_completed"] += 1
                     return rows
@@ -2976,7 +3181,8 @@ async def main_async():
         photo_summary = {
             "analysed": 0, "failed": 0, "flagged": 0, "model_used": False,
         }
-        if cfg.get("photo_analysis_enabled", True) and candidates:
+        photo_rows = candidates + leads
+        if cfg.get("photo_analysis_enabled", True) and photo_rows:
             configured_model = Path(cfg.get(
                 "photo_condition_model_path", "models/condition_classifier.onnx",
             ))
@@ -2991,7 +3197,7 @@ async def main_async():
                 max_download_bytes=cfg.get("photo_max_download_bytes", 5_000_000),
             )
             photo_summary = await enrich_rows_with_photos(
-                candidates, session, analyzer,
+                photo_rows, session, analyzer,
                 max_images=cfg.get("photo_analysis_max_candidates", 6),
                 concurrency=cfg.get("photo_analysis_concurrency", 2),
                 timeout_seconds=cfg.get("photo_analysis_timeout_seconds", 5),
@@ -2999,12 +3205,15 @@ async def main_async():
             stats["photo_analysed"] += photo_summary["analysed"]
             stats["photo_failed"] += photo_summary["failed"]
             stats["photo_flagged"] += photo_summary["flagged"]
-            candidates.sort(key=candidate_rank, reverse=True)
+            for row in photo_rows:
+                attach_visual_evidence(row)
+            leads = [row for row in photo_rows if row.get("_lead")]
+            candidates = sorted((row for row in photo_rows if not row.get("_lead")), key=candidate_rank, reverse=True)
             LOGGER.info(
-                "Photos | %s analysées | %s signalées | %s échecs | ONNX %s",
+                "Photos | %s analysées | %s signalées | %s échecs | %s références OCR | ONNX %s",
                 photo_summary["analysed"], photo_summary["flagged"],
-                photo_summary["failed"],
-                "actif" if photo_summary["model_used"] else "absent (heuristiques)",
+                photo_summary["failed"], photo_summary.get("ocr_identified", 0),
+                "actif" if photo_summary["model_used"] else "absent",
             )
         selected = select_diverse_candidates(
             candidates,

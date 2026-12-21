@@ -86,7 +86,8 @@ class EvaluateTests(unittest.TestCase):
     def test_excluded_and_other_models_are_ignored(self):
         self.assertIsNone(rm.evaluate("Manette PS5 drift HS", 20, catalog()))
         self.assertIsNone(rm.evaluate("PS5 digital lecteur HS", 100, catalog()))
-        self.assertIsNone(rm.evaluate("Switch OLED écran cassé", 50, catalog()))
+        self.assertIsNone(rm.evaluate("Switch OLED écran cassé", 50, catalog(), open_discovery=False))
+        self.assertEqual(rm.evaluate("Switch OLED écran cassé", 50, catalog())["statut"], rm.A_VERIFIER)
 
     def test_fault_only_in_description_is_to_check(self):
         self.assertIsNone(rm.evaluate("PS5 avec manette", 150, catalog()))

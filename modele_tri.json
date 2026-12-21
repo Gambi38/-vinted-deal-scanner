@@ -1,0 +1,15 @@
+{
+  "actif": false,
+  "rapport": {
+    "date": "2026-12-18T05:36:50+00:00",
+    "exemples": 1,
+    "positifs": 0,
+    "motifs": {
+      "mauvais_modele": 1
+    },
+    "actif": false,
+    "raison": "Pas assez de décisions pour apprendre sans se tromper : 1/30 jugées dont 0/5 bonnes pistes ou achats rentables.",
+    "ancien": null,
+    "nouveau": null
+  }
+}

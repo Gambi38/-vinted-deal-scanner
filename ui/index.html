@@ -196,6 +196,7 @@
 <main>
   <!-- ======================= FLUX ======================= -->
   <section id="feed" class="on">
+    <p id="radar-health" class="hint" role="status">Vérification du radar…</p>
     <div class="toolbar">
       <input type="search" id="f-q" placeholder="Filtrer : titre, produit…">
       <select id="f-src">
@@ -205,6 +206,11 @@
         <option value="repair">À réparer</option>
         <option value="lead">Pistes (à négocier, moins fraîches)</option>
         <option value="discovery">Découvertes (hors liste)</option>
+      </select>
+      <select id="f-readiness" aria-label="Niveau de vérification">
+        <option value="">Tous les niveaux</option>
+        <option value="actionable">Marge estimée exploitable</option>
+        <option value="review">À vérifier / découvertes</option>
       </select>
       <select id="f-sort">
         <option value="rank">Meilleures d'abord</option>
@@ -223,7 +229,7 @@
     <div class="panel" style="margin-bottom:16px">
       <div class="toolbar" style="justify-content:space-between;margin:0">
         <div>
-          <h2 style="margin:0 0 4px">Consoles à réparer</h2>
+          <h2 style="margin:0 0 4px">Appareils à réparer</h2>
           <div class="hint" id="repair-rules"></div>
         </div>
         <div class="toolbar" style="margin:0">
@@ -232,15 +238,120 @@
         </div>
       </div>
       <div class="toolbar" style="margin:12px 0 0">
+        <select id="r-family" aria-label="Famille d’appareils">
+          <option value="">Toutes les familles</option>
+          <option value="console">Consoles</option>
+          <option value="pc">PC portables</option>
+          <option value="mac">MacBook</option>
+          <option value="audio">Audio</option>
+          <option value="photo">Photo</option>
+          <option value="other">Autres appareils</option>
+        </select>
         <select id="r-status">
           <option value="">Tous les statuts</option>
           <option value="AFFAIRE">Affaires</option>
           <option value="A_NEGOCIER">À négocier</option>
           <option value="A_VERIFIER">À vérifier</option>
         </select>
+        <label>Prix affiché min. <input id="r-min" type="number" min="0" max="10000" step="0.01" placeholder="€" style="width:92px"></label>
+        <label>Prix affiché max. <input id="r-max" type="number" min="0.01" max="10000" step="0.01" placeholder="€" style="width:92px"></label>
+        <label>Marge min. <input id="r-margin" type="number" min="0" max="10000" step="0.01" placeholder="€" style="width:92px"></label>
+        <button class="btn small" id="r-reset">Réinitialiser</button>
       </div>
+      <p class="hint" id="r-result" aria-live="polite"></p>
+      <p class="hint" id="r-last-pass"></p>
     </div>
+    <label class="chk" id="r-open-options" hidden><input type="checkbox" id="r-known-only"> Limiter aux modèles du catalogue</label>
+    <p class="hint">Par défaut, le scanner cherche aussi des appareils en panne hors catalogue, puis relit jusqu’à quatre fiches retenues par passage. Sans prix de pièce et revente crédibles, une découverte reste « À vérifier ».</p>
+    <details class="panel" style="margin-bottom:14px" id="repair-sources">
+      <summary>Sources Vinted / Facebook Marketplace / 2ememain</summary>
+      <p class="hint"><span class="badge">Recherche native</span> Les liens ouvrent le site choisi. Aucun résultat n’est collecté automatiquement. Sur Facebook, règle ta zone et ton rayon sur le site. Pour recevoir les alertes du site :
+        <a href="https://www.vinted.be/help/435" target="_blank" rel="noopener noreferrer">aide Vinted</a> ·
+        <a href="https://about.fb.com/news/2021/10/shop-on-facebook-instagram-holiday-season/" target="_blank" rel="noopener noreferrer">infos Facebook</a> ·
+        <a href="https://aide.2ememain.be/s/article/hoe-schakel-ik-e-mail-notificaties-uit?language=nl_NL" target="_blank" rel="noopener noreferrer">e-mails 2ememain</a>.</p>
+      <p class="hint">Vinted et 2ememain s’ouvrent par date, avec ton plafond de prix. Sur 2ememain, « Sauvegarder votre recherche » permet de recevoir les nouveaux résultats.</p>
+      <form id="repair-source-search" class="toolbar">
+        <label class="f">Recherche libre ou modèle exact
+          <input name="query" type="search" maxlength="160" placeholder="ex. Nintendo Switch OLED" aria-label="Recherche libre ou modèle exact">
+        </label>
+        <label class="f">Panne à ajouter
+          <select name="fault">
+            <option value="">Aucun mot ajouté</option>
+            <optgroup label="Français">
+              <option value="pour pièces">Pour pièces</option>
+              <option value="à réparer">À réparer</option>
+              <option value="ne s'allume plus">Ne s’allume plus</option>
+              <option value="écran cassé">Écran cassé</option>
+              <option value="port HDMI HS">Port HDMI HS</option>
+            </optgroup>
+            <optgroup label="Nederlands">
+              <option value="voor onderdelen">Voor onderdelen</option>
+              <option value="defect">Defect</option>
+              <option value="start niet">Start niet</option>
+              <option value="scherm kapot">Scherm kapot</option>
+              <option value="HDMI poort kapot">HDMI-poort kapot</option>
+            </optgroup>
+          </select>
+        </label>
+        <a id="repair-source-vinted" class="btn" target="_blank" rel="noopener noreferrer">Rechercher sur Vinted</a>
+        <a id="repair-source-facebook" class="btn" target="_blank" rel="noopener noreferrer">Rechercher sur Facebook Marketplace</a>
+        <a id="repair-source-2ememain" class="btn" target="_blank" rel="noopener noreferrer">Rechercher sur 2ememain</a>
+      </form>
+      <div id="repair-import-panel" hidden style="margin-top:16px">
+        <h3>Importer plusieurs annonces</h3>
+        <p class="hint"><span class="badge">Import local</span> Copie les annonces que tu as trouvées. Aucune page externe n’est lue et aucune disponibilité, marge ou rentabilité n’est confirmée par l’import.</p>
+        <form id="repair-batch-form">
+          <label class="f">Type de piste
+            <select name="mode">
+              <option value="repair">À réparer</option>
+              <option value="resale">Fonctionnel déclaré / sous-coté à vérifier</option>
+            </select>
+          </label>
+          <label class="f">Une annonce par ligne, avec des tabulations entre les colonnes : lien, prix, titre, description.
+            <textarea name="rows" rows="5" maxlength="100000" spellcheck="false" aria-label="Annonces à importer en TSV" placeholder="Colle directement les quatre colonnes d’un tableur. La description est facultative." style="width:100%;margin-top:6px"></textarea>
+          </label>
+          <div class="toolbar" style="margin:8px 0">
+            <button type="submit" class="btn" value="preview">Prévisualiser l’import</button>
+            <button type="submit" class="btn primary" value="save" disabled>Garder les pistes acceptées</button>
+          </div>
+          <div id="repair-batch-result" class="hint" aria-live="polite"></div>
+        </form>
+      </div>
+    </details>
+    <details class="panel" style="margin-bottom:14px" id="repair-intake" hidden>
+      <summary>Analyser ou ajouter une annonce trouvée à la main</summary>
+      <p class="hint">Colle le titre et le prix que tu vois. Le bot analyse les informations fournies sans ouvrir le site. Une piste ajoutée reste « À vérifier ».</p>
+      <form id="repair-intake-form">
+        <div class="toolbar">
+          <input name="title" placeholder="Titre exact de l’annonce" aria-label="Titre exact" required minlength="3" maxlength="180" style="flex:1;min-width:220px">
+          <input name="price" type="number" placeholder="Prix (€)" aria-label="Prix affiché" min="0.01" max="10000" step="0.01" required>
+        </div>
+        <div class="toolbar">
+          <input name="url" type="url" placeholder="Lien de l’annonce (facultatif)" aria-label="Lien facultatif" maxlength="550" style="flex:1;min-width:220px">
+          <input name="description" placeholder="Panne et tests mentionnés (facultatif)" aria-label="Description facultative" maxlength="1600" style="flex:1;min-width:220px">
+        </div>
+        <div class="toolbar">
+          <button type="submit" class="btn" value="preview">Analyser</button>
+          <button type="submit" class="btn primary" value="save">Garder dans mes pistes</button>
+        </div>
+        <p id="repair-intake-result" class="hint" aria-live="polite"></p>
+      </form>
+    </details>
     <div class="grid" id="repair-cards"></div>
+    <div id="resale-candidates-panel" style="margin-top:16px" hidden>
+      <h2>Fonctionnels à comparer</h2>
+      <p class="hint">Appareils déclarés fonctionnels par le vendeur, non vérifiés par le bot. Compare des ventes réellement conclues pour ce modèle exact. Les filtres de réparation ne s’appliquent pas ici.</p>
+      <div class="grid" id="resale-cards"></div>
+    </div>
+
+    <details class="panel" style="margin-top:16px">
+      <summary>Tester une référence sur une photo</summary>
+      <p class="hint">JPEG, PNG ou WebP, max. 5 Mo. L’image reste sur le PC. Le test lit les références visibles sans vérifier l’état de l’appareil.</p>
+      <input id="r-photo-file" type="file" accept="image/jpeg,image/png,image/webp">
+      <button class="btn small" id="r-photo-test">Lire la photo</button>
+      <label class="chk" id="r-photo-vision-label" hidden style="margin-left:8px"><input type="checkbox" id="r-photo-vision"> Analyse visuelle locale (LM Studio)</label>
+      <p id="r-photo-result" class="hint" aria-live="polite"></p>
+    </details>
 
     <div class="panel" style="margin-top:20px">
       <div class="toolbar" style="justify-content:space-between;margin:0 0 10px">
@@ -255,6 +366,10 @@
         Mots séparés par des virgules ; mets-y les mots FR et NL que les vendeurs utilisent.
       </p>
       <div class="row-rules toolbar" id="rc-rules"></div>
+      <div class="toolbar" style="margin-top:12px">
+        <input id="rc-find" type="search" placeholder="Filtrer les modèles du catalogue" aria-label="Filtrer les modèles du catalogue">
+        <span class="hint" id="rc-count" aria-live="polite"></span>
+      </div>
       <div id="rc-models"></div>
     </div>
   </section>
@@ -346,6 +461,19 @@
           (30 %, jamais vues à l'apprentissage). Score : opportunités encore disponibles et réellement rentables
           dans les 10 premières de chaque journée. Le nouveau tri n'est utilisé que s'il gagne nettement.</p>
         <div id="learn-report"></div>
+        <details id="benchmark-tools" hidden style="margin-top:16px">
+          <summary>Comparer sur un CSV d’annonces jugées à la main</summary>
+          <p class="hint">Prépare au moins 50 observations avec résultats connus dans la période de test, plus un lot antérieur séparé. Donne un score par classement, plus haut = meilleur. Renseigne seulement les statuts, modèles et marges que tu as pu vérifier. Le fichier est évalué en mémoire et ne change pas le tri.</p>
+          <a class="btn small" href="/api/rank-benchmark/template.csv" download>Télécharger le modèle CSV</a>
+          <div class="toolbar" style="margin-top:10px">
+            <input id="benchmark-csv" type="file" accept=".csv,text/csv">
+            <label>Marge visée <input id="benchmark-margin" type="number" min="0" max="10000" step="0.01" value="100" style="width:92px"> €</label>
+            <label>Début du test <input id="benchmark-cutoff" type="date"></label>
+            <label class="chk"><input id="benchmark-demo" type="checkbox"> Données de test</label>
+            <button type="button" class="btn" id="benchmark-go">Comparer</button>
+          </div>
+          <div id="benchmark-result" aria-live="polite"></div>
+        </details>
       </div>
     </div>
     <div class="panel" style="margin-top:16px">
@@ -370,7 +498,9 @@
         <div class="toolbar">
           <button class="btn primary" id="scan-loop">Lancer en continu</button>
           <button class="btn" id="scan-once">Un seul passage</button>
+          <button class="btn" id="check-browser">Tester Chromium localement</button>
         </div>
+        <p id="browser-check-result" class="hint" aria-live="polite"></p>
         <div id="mobile-box" hidden style="margin-top:18px">
           <h2>Sur ton iPhone / iPad</h2>
           <p class="hint" style="margin-top:0">Sur le même Wi-Fi que ce PC, ouvre ce lien dans Safari, puis
@@ -462,7 +592,7 @@ for (const id of ["f-fast", "f-sound", "f-notif"]) {
     renderFeed();
   });
 }
-["f-q", "f-src", "f-sort"].forEach(id => $("#" + id).addEventListener("input", renderFeed));
+["f-q", "f-src", "f-sort", "f-readiness"].forEach(id => $("#" + id).addEventListener("input", () => renderFeed()));
 
 function isFast(a) { return a.fast_rate !== null && a.fast_samples >= 3 && a.fast_rate >= 0.5; }
 function baselineRank(a) {
@@ -471,11 +601,43 @@ function baselineRank(a) {
   return (a.score || 5) * 100 + Math.min(a.margin || 0, 200) + (a.fast_samples >= 3 ? (a.fast_rate || 0) * 250 : 0)
     + (a.zone === "SUPER_JACKPOT" ? 75 : a.zone === "JACKPOT" ? 35 : 0);
 }
-function rank(a) {
-  // Tri appris : utilisé seulement s'il a battu le tri actuel au banc d'essai.
-  if (state.data && state.data.learned_sort && a.learned !== null && a.learned !== undefined)
-    return a.learned * 10000 + baselineRank(a) / 100;
-  return baselineRank(a);
+// Le scanner général ne fournit pas de preuves suffisantes pour valider un achat.
+function isGeneralReview(a) {
+  return ["scanner", "scalp", "lead"].includes(a.source);
+}
+function publicRadarCard(a) {
+  if (!isGeneralReview(a)) return a;
+  return {...a, statut: "A_VERIFIER", zone: a.zone === "SUSPECT" ? "SUSPECT" : "",
+    margin: null, roi: null, resale: null, max_offer: null, score: null, valeur: null,
+    fast_rate: null, fast_samples: null, fast_price: null, delai: null, solidite: null,
+    analysis: a.analysis?.photo ? {photo: a.analysis.photo} : null};
+}
+function radarTier(a) {
+  if (a.decision === "deja_vendue" || a.decision === "achat") return 3;
+  if (isGeneralReview(a) || a.history_review || a.statut === "A_VERIFIER" || a.repair_status === "A_VERIFIER"
+      || a.doutes || a.zone === "SUSPECT" || a.source === "discovery") return 2;
+  if (a.source === "lead" || !Number.isFinite(a.margin) || a.margin <= 0) return 1;
+  return 0;
+}
+function compareRadar(a, b) {
+  const tier = radarTier(a) - radarTier(b);
+  if (tier) return tier;
+  if (state.data && state.data.learned_sort && Number.isFinite(a.learned) && Number.isFinite(b.learned)) {
+    const learned = b.learned - a.learned;
+    if (learned) return learned;
+  }
+  return baselineRank(b) - baselineRank(a) || (b.time || "").localeCompare(a.time || "");
+}
+function uniqueById(rows) {
+  const best = new Map(), undecidedId = [];
+  for (const row of rows) {
+    if (!row.id) { undecidedId.push(row); continue; }
+    const prev = best.get(row.id);
+    // Garder le doute d'identité visible plutôt qu'une ancienne estimation contradictoire.
+    if (!prev || row.history_review || (!prev.history_review && compareRadar(row, prev) < 0))
+      best.set(row.id, row);
+  }
+  return [...best.values(), ...undecidedId];
 }
 
 const MOTIFS = {bonne_piste: "Bonne piste", mauvais_modele: "Mauvais modèle", panne_risquee: "Panne trop risquée",
@@ -519,13 +681,258 @@ function purchaseDialog(a) {
   form.querySelector("input").focus();
 }
 
+function repairEconomicsDialog(a) {
+  const box = el("dialog", {class:"panel", "aria-label":"Évaluer la réparation",
+    style:"width:min(760px,94vw);max-height:92vh;overflow:auto;color:var(--text);border-radius:14px"});
+  const field = (label, node) => el("label", {class:"f"}, label, node);
+  const input = (name, value="", placeholder="") => el("input", {name,value,placeholder,maxlength:220});
+  const amount = (name) => el("input", {name,type:"number",min:0,max:10000,step:"0.01",placeholder:"Non renseigné"});
+  const pick = (name, options) => el("select",{name}, ...options.map(([value, label])=>el("option",{value},label)));
+  const grid = (...children) => el("div", {style:"display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px"},children);
+  const heading = label => el("h3",{style:"margin:16px 0 7px"},label);
+  const close = () => box.close();
+  const result = el("div",{class:"hint","aria-live":"polite",role:"status",style:"margin-top:12px"});
+  const compatibleLabel = document.createTextNode("Pièce compatible avec cette variante");
+  const deliverableLabel = document.createTextNode("Pièce livrable au prix indiqué");
+  const partChecks = el("div", {style:"margin-top:8px"},
+    el("label", {class:"chk"}, el("input",{type:"checkbox",name:"compatible"}),compatibleLabel),
+    el("label", {class:"chk"}, el("input",{type:"checkbox",name:"deliverable"}),deliverableLabel));
+  const costLabel = document.createTextNode("Coût de la pièce livrée (€)");
+  const kind = pick("repair_kind",[["part","Pièce de remplacement"],["quote","Devis de réparation tout compris"]]);
+  const deliveryNote = el("p",{class:"hint"},"Pour une pièce, le coût doit inclure son port. Pour un devis, le montant doit inclure la main-d’œuvre : indique alors 0 en main-d’œuvre supplémentaire si tu l’as vérifié.");
+  function updateKind() {
+    form.elements.compatible.checked = form.elements.deliverable.checked = false;
+    compatibleLabel.textContent = kind.value === "quote" ? "Aucune pièce à acheter en supplément" : "Pièce compatible avec cette variante";
+    deliverableLabel.textContent = kind.value === "quote" ? "Le devis couvre la main-d’œuvre" : "Pièce livrable au prix indiqué";
+    costLabel.textContent = kind.value === "quote" ? "Montant du devis tout compris (€)" : "Coût de la pièce livrée (€)";
+    result.textContent = "";
+  }
+  kind.addEventListener("change",updateKind);
+  const submit = el("button",{type:"submit",class:"btn primary"},"Calculer la rentabilité");
+  const quotes = el("button",{type:"button",class:"btn"},"Ventes comparables");
+  const initialModel = a.repair_discovery || a.product === "Modèle non confirmé" ? "" : (a.product || "");
+  const form = el("form",{},
+    el("h2",{},"Évaluer la réparation"),
+    el("p",{class:"hint"}, a.title, " · Prix affiché enregistré : ", eur(a.price), ". Le calcul n’achète rien ni ne contacte le vendeur. Les preuves et coûts saisis ici ne sont pas sauvegardés."),
+    el("label",{class:"chk"},el("input",{type:"checkbox",name:"listing_confirmed"}),"Annonce encore disponible et prix revérifié"),
+    heading("Identifier et documenter"),
+    grid(field("Modèle exact", input("model",initialModel,"ex. Nintendo Switch OLED")),
+      field("Plateforme / génération", input("platform","","ex. Switch OLED ou n/a")),
+      field("Capacité", input("capacity","","ex. 64 Go ou n/a")),
+      field("Contenu après réparation", input("bundle","","ex. console seule ou console avec dock")),
+      field("Marché de revente", pick("marketplace",[["","Choisir"],["ebay","eBay"],["vinted","Vinted"],["2ememain","2ememain"],["own","Mes ventes"]])),
+      field("Pays du marché (ISO)", el("input",{name:"country",value:"BE",maxlength:2,placeholder:"ex. BE"})),
+      field("Preuve du modèle exact", input("model_evidence","","ex. référence sur étiquette, photo ou lien")),
+      field("Preuve du symptôme", input("diagnosis_evidence","","ex. vidéo du test ou description précise"))),
+    heading("Chiffrer la réparation"),
+    grid(field("Type de réparation", kind),
+      field("Référence de pièce ou du devis", input("repair_reference","","Référence précise")),
+      field("Preuve du coût", input("repair_evidence","","Lien ou référence vérifiable")),
+      field(costLabel,amount("repair_cost"))),
+    partChecks,deliveryNote,
+    heading("Autres coûts"),
+    grid(field("Port de l’annonce vers toi (€)",amount("inbound_shipping")),
+      field("Protection acheteur (€)",amount("buyer_protection")),
+      field("Frais de revente (€)",amount("resale_fees")),
+      field("Main-d’œuvre supplémentaire (€)",amount("labor")),
+      field("Réserve pour imprévus (€)",amount("reserves"))),
+    el("p",{class:"hint"},"Laisse vide ce que tu ne connais pas. Mets explicitement 0 uniquement pour un coût que tu as vérifié absent."),
+    result,
+    el("div",{class:"toolbar",style:"justify-content:flex-end;margin-bottom:0"},
+      el("button",{type:"button",class:"btn",onclick:close},"Fermer"), quotes,submit));
+  function formValues() {
+    const d = Object.fromEntries(new FormData(form));
+    const identity = Object.fromEntries(["model","platform","capacity","bundle"].map(k=>[k,String(d[k]||"").trim()]));
+    identity.condition = "working";
+    return {d,identity};
+  }
+  let transferring = false, opener = document.activeElement;
+  quotes.onclick=()=>{
+    const {d,identity}=formValues();
+    transferring=true;
+    box.close();
+    soldDialog(a,{...identity,marketplace:d.marketplace,country:d.country},()=>{
+      transferring=false;
+      box.showModal();
+      quotes.focus();
+    });
+  };
+  let revision=0;
+  form.addEventListener("input",()=>{revision++; result.textContent="";});
+  form.addEventListener("submit", async e=>{
+    e.preventDefault();
+    const {d,identity} = formValues();
+    const fields = ["model_evidence","diagnosis_evidence","repair_kind","repair_reference","repair_evidence",
+      "repair_cost","inbound_shipping","buyer_protection","resale_fees","labor","reserves"];
+    const body = Object.fromEntries(fields.map(k=>[k,String(d[k]??"").trim()]));
+    Object.assign(body,{id:a.id,identity,marketplace:d.marketplace,country:d.country.trim().toUpperCase(),
+      listing_confirmed:d.listing_confirmed==="on",compatible:d.compatible==="on",
+      deliverable:d.deliverable==="on"});
+    const submittedRevision=revision;
+    submit.disabled=true;
+    result.textContent="Calcul en cours…";
+    try {
+      const r=await api("/api/repairs/economics",body);
+      if(submittedRevision!==revision) return;
+      const labels={A_VERIFIER:"Données à vérifier",AFFAIRE:"Marge cible atteinte sur les preuves saisies",
+        A_NEGOCIER:"Prix affiché trop élevé pour la marge visée", HORS_BUDGET:"Hors budget"};
+      const prices=[["Revente prudente",r.resale],["Réparation chiffrée",r.parts],
+        ["Coût total au prix affiché",r.all_in],["Marge estimée au prix affiché",r.margin],["Prix d’achat maximal",r.max_offer]];
+      const costNames={inbound_shipping:"Port de l’annonce",buyer_protection:"Protection acheteur",
+        resale_fees:"Frais de revente",labor:"Main-d’œuvre supplémentaire",reserves:"Réserve"};
+      const costs=Object.entries(costNames).filter(([k])=>typeof r.costs?.[k]==="number");
+      const researchLink=(label,query)=>el("a",{class:"btn small",target:"_blank",rel:"noopener noreferrer",
+        href:"https://www.google.com/search?q="+encodeURIComponent(query)},label);
+      const queryParts=[identity.model,identity.platform,identity.capacity]
+        .filter(x=>x && !["n/a","na","non applicable"].includes(x.toLowerCase())).join(" ");
+      const research = identity.model ? el("div",{},
+        el("p",{class:"hint"},"Recherches manuelles à ouvrir toi-même. Le bot n’a consulté ni vérifié ces résultats."),
+        el("div",{class:"toolbar"},
+          el("a",{class:"btn small",target:"_blank",rel:"noopener noreferrer",
+            href:"https://www.ebay.com/help/selling/selling-tools/research?id=4853"},"Aide eBay Product Research"),
+          researchLink("Chercher des ventes conclues",queryParts+" ventes conclues eBay Product Research"),
+          researchLink(d.repair_kind==="quote"?"Chercher un réparateur":"Chercher la pièce chez des fournisseurs",
+            [queryParts,d.repair_kind==="quote"?"réparateur devis":"pièce détachée "+d.repair_reference,d.country].filter(Boolean).join(" ")))) : null;
+      setChildren(result,el("p",{},el("b",{},labels[r.status] || r.status || "Résultat")),
+        typeof r.reason==="string" && r.reason ? el("p",{},r.reason) : null,
+        Array.isArray(r.missing) && r.missing.length ? el("ul",{},...r.missing.map(x=>el("li",{},x))) : null,
+        prices.filter(([,v])=>typeof v==="number"&&Number.isFinite(v)).map(([k,v])=>el("div",{},k+": "+eur(v))),
+        costs.length ? el("details",{},el("summary",{},"Détail des autres coûts"),
+          ...costs.map(([k,label])=>el("div",{},label+": "+eur(r.costs[k])))) : null,
+        Number.isInteger(r.sales_count) ? el("div",{},r.sales_count+" vente(s) comparable(s)") : null,
+        typeof r.median_days_to_sell==="number" && Number.isFinite(r.median_days_to_sell) && r.sales_count>=5 ?
+          el("div",{},"Délai médian observé : "+r.median_days_to_sell+" j") : null,
+        r.max_offer!=null ? el("p",{class:"hint"},"Estimations selon les preuves et les frais saisis, pas un bénéfice garanti.") : null,research);
+    } catch(err) {if(submittedRevision===revision) result.textContent=err.message;}
+    finally {submit.disabled=false;}
+  });
+  box.addEventListener("close",()=>{if(!transferring){box.remove(); if(opener?.isConnected) opener.focus();}});
+  document.body.append(box);
+  box.append(form);
+  box.showModal();
+  form.elements.model.focus();
+}
+
+const soldEstimates = new Map();
+function soldDialog(a, seed = {}, onClose = null) {
+  const repair = a.source === "repair";
+  const resale = a.source === "resale_intake";
+  const close = () => { box.remove(); if (onClose) onClose(); };
+  const field = (label, node) => el("label", {class: "f"}, label, node);
+  const str = (name, value = "", placeholder = "") => el("input", {name, value, placeholder, maxlength: 180});
+  const number = (name, value = "") => el("input", {name, value, type: "number", min: 0, max: 10000, step: "0.01"});
+  const pick = (name, values) => el("select", {name}, ...values.map(([value, label]) => el("option", {value}, label)));
+  const out = el("div", {class: "hint", "aria-live": "polite"});
+  const model = a.history_review || a.source === "discovery" ? "" : (a.product || "");
+  const estimate = el("button", {type:"button", class:"btn"}, resale ? "Comparer au prix habituel" : repair ? "Estimer la revente" : "Calculer le plafond");
+  const save = el("button", {type:"button", class:"btn primary"}, "Enregistrer la vente");
+  const form = el("form", {class:"panel", style:"max-width:740px;width:94vw;max-height:92vh;overflow:auto", onsubmit:e=>e.preventDefault()},
+    el("h2", {}, "Ventes comparables"),
+    el("p", {class:"hint"}, "Choisis des ventes effectivement conclues pour ce modèle exact. Les marchés et pays restent séparés. Aucune page externe n’est lue par le bot."),
+    el("div", {style:"display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px"},
+      field("Modèle exact", str("model",seed.model ?? model,"ex. Nintendo Switch OLED")),
+      field("Plateforme / génération", str("platform",seed.platform || "","ex. Switch OLED ou n/a")),
+      field("Capacité", str("capacity",seed.capacity || "","ex. 64 Go ou n/a")),
+      field("État", pick("condition",[["","Choisir"],["working","Fonctionne / testé"],["new","Neuf"],["for_parts","À réparer / pièces"],["untested","Non testé"]])),
+      field("Contenu comparable", str("bundle",seed.bundle || "","ex. complet avec dock ou n/a")),
+      field("Marché de revente", pick("marketplace",[["ebay","eBay"],["vinted","Vinted"],["2ememain","2ememain"],["own","Mes ventes"]])),
+      field("Pays du marché (ISO)", str("country",seed.country || "BE","ex. BE, FR, NL")),
+      repair ? null : field("Frais hors achat (€)", number("costs_eur")),
+      repair ? null : field("Marge souhaitée (€)", number("desired_margin_eur",a.marge_min ?? 100))),
+    el("p", {class:"hint"}, resale ? "Le prix affiché est celui enregistré dans la piste. La comparaison porte sur des ventes conclues, pas sur les prix d’annonces. Indique les frais hors achat, même 0 si aucun frais n’a été vérifié. La marge calculée est estimative et n’autorise aucun achat." : repair ? "Ce panneau estime la revente. Pour calculer le plafond avec les frais et les preuves, utilise Évaluer la réparation." : "Frais hors achat : pièces, livraison, protection et frais de revente. Mets 0 seulement si tu as confirmé qu’il n’y en a pas."),
+    el("details", {open:true, style:"margin:14px 0"}, el("summary", {}, "Ajouter une vente conclue"),
+      el("div", {style:"display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:8px"},
+        field("Date de vente", el("input",{name:"sold_at",type:"date"})),
+        field("Date de mise en vente (facultative)", el("input",{name:"listed_at",type:"date"})),
+        field("Prix réellement payé (€)", number("price_eur")),
+        field("Source", str("source","","ex. eBay Product Research")),
+        field("Référence unique", str("reference","","ex. numéro d’annonce ou de vente"))),
+      field("Vente confirmée",el("input", {type:"checkbox",name:"confirmed_sold"}))),
+    out,
+    el("div",{class:"toolbar",style:"justify-content:flex-end;margin-top:12px;margin-bottom:0"},
+      el("button",{type:"button", class:"btn", onclick:close},"Fermer"),estimate,save)
+  );
+  const box = el("div",{style:"position:fixed;inset:0;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;z-index:20",
+    onclick:e=>{if(e.target===box)close();}},form);
+  document.body.append(box);
+  if (seed.condition || resale) form.elements.condition.value = seed.condition || "working";
+  if (seed.marketplace) form.elements.marketplace.value = seed.marketplace;
+  form.elements.model.focus();
+  const values = () => {
+    const d = Object.fromEntries(new FormData(form));
+    const identity = Object.fromEntries(["model","platform","capacity","condition","bundle"].map(k=>[k,String(d[k]||"").trim()]));
+    return {d,identity};
+  };
+  async function calculate(prefix = "") {
+    const {d,identity}=values();
+    const result = await api("/api/sold-comparables/estimate", {
+      identity, marketplace:d.marketplace, country:d.country,
+      costs_eur:repair ? "0" : d.costs_eur, desired_margin_eur:repair ? "100" : d.desired_margin_eur,
+      mode:a.source, ...(resale ? {id:a.id} : {})
+    });
+    soldEstimates.set(String(a.id), {...result, marketplace:d.marketplace, country:d.country.toUpperCase()});
+    const count = result.sample_count ?? 0;
+    out.textContent = prefix + (resale ? resaleComparison(result) : repair
+      ? (result.conservative_resale_eur == null ? count+" vente(s) comparable(s) · échantillon insuffisant pour estimer la revente."
+        : count+" ventes · revente prudente "+eur(result.conservative_resale_eur)+".")
+      : result.max_purchase_eur == null
+      ? `${count} vente(s) comparable(s) · pas de plafond fiable avec cet échantillon.`
+      : `${count} ventes · revente prudente ${eur(result.conservative_resale_eur)} · achat max. ${eur(result.max_purchase_eur)} · marge visée ${eur(result.effective_margin_eur)}.`);
+    renderFeed(); renderRepairs();
+  }
+  async function run(work) {
+    estimate.disabled = save.disabled = true;
+    try { await work(); } catch (e) {out.textContent = e.message;}
+    finally {estimate.disabled = save.disabled = false;}
+  }
+  estimate.onclick = () => run(() => calculate());
+  save.onclick = () => run(async () => {
+    const {d,identity}=values();
+    if (d.confirmed_sold !== "on") throw new Error("Confirme que la vente est conclue.");
+    const result = await api("/api/sold-comparables", {...identity,
+      marketplace:d.marketplace,country:d.country,sold_at:d.sold_at,listed_at:d.listed_at||undefined,price_eur:d.price_eur,
+      currency:"EUR",source:d.source,reference:d.reference,confirmed_sold:true});
+    if (result.conflict) { out.textContent = "Cette référence existe avec d’autres données. L’ancienne vente n’a pas été modifiée."; return; }
+    const prefix = result.added ? "Vente enregistrée. " : "Cette vente est déjà enregistrée. ";
+    out.textContent = prefix;
+    if (repair || (d.costs_eur !== "" && d.desired_margin_eur !== "")) {
+      try { await calculate(prefix); } catch (e) {out.textContent = prefix + e.message;}
+    }
+    form.elements.reference.value = ""; form.elements.price_eur.value = ""; form.elements.listed_at.value = "";
+    form.elements.confirmed_sold.checked = false;
+  });
+}
+function resaleComparison(r) {
+  const n=r.sample_count??0;
+  if(r.reference_status!=="confirmed_sales" || !Number.isFinite(r.discount_eur)||!Number.isFinite(r.discount_pct))
+    return n+" vente(s) comparable(s) · référence insuffisante pour mesurer l’écart.";
+  const amt=(r.discount_eur<0?"+":r.discount_eur>0?"−":"")+eur(Math.abs(r.discount_eur));
+  const pctLabel=new Intl.NumberFormat("fr-BE",{maximumFractionDigits:1}).format(Math.abs(r.discount_pct))+" %";
+  const direction=r.discount_eur>0?"sous le prix habituel":r.discount_eur<0?"au-dessus du prix habituel":"d’écart avec le prix habituel";
+  const usual=Number.isFinite(r.usual_sold_price_eur) ? " · prix habituel (médiane) "+eur(r.usual_sold_price_eur) : "";
+  const margin=Number.isFinite(r.estimated_margin_eur) ? " · marge prudente estimée "+eur(r.estimated_margin_eur) : "";
+  return n+" ventes comparables"+usual+" · prix affiché "+amt+" ("+pctLabel+") "+direction+margin+" · bilan indicatif, aucune offre automatique.";
+}
+function soldEvidence(a) {
+  const estimate=soldEstimates.get(String(a.id));
+  if (!estimate || isGeneralReview(a)) return null;
+  const max=estimate.max_purchase_eur;
+  if (a.source === "resale_intake") return el("div",{class:"breakdown"},resaleComparison(estimate));
+  if (a.source === "repair") return el("div",{class:"breakdown"},estimate.conservative_resale_eur == null
+    ? (estimate.sample_count ?? 0)+" vente(s) comparable(s) · échantillon insuffisant"
+    : (estimate.sample_count ?? 0)+" ventes comparables · revente prudente "+eur(estimate.conservative_resale_eur));
+  return el("div",{class:"ceiling "+(max!=null && a.price<=max?"ok":"over")},
+    el("span",{},`${estimate.sample_count ?? 0} ventes comparables · ${estimate.marketplace} ${estimate.country}`),
+    el("b",{},max == null ? "Échantillon insuffisant" : `Max. ${eur(max)}`));
+}
+
 function ceilingBox(a) {
   if (a.max_offer === null || a.max_offer === undefined || a.max_offer === "") return null;
   const max = Number(a.max_offer), ok = (a.price || 0) <= max;
   const parts = [`revente ${eur(a.resale, 0)}`];
   if (a.parts) parts.push(`pièces ${eur(a.parts, 0)}`);
   if (a.fees) parts.push(`frais ${eur(a.fees, 0)}`);
-  parts.push(a.source === "repair" ? "marge 100 €" : "marge visée");
+  parts.push(a.source === "repair" && a.marge_min != null ? `marge visée ${eur(a.marge_min, 0)}` : "marge visée");
   return el("div", {},
     el("div", {class: "ceiling " + (ok ? "ok" : "over")},
       el("span", {class: "muted"}, ok ? "Max à proposer" : "Trop cher · propose au max"),
@@ -533,9 +940,23 @@ function ceilingBox(a) {
     el("div", {class: "breakdown"}, parts.join(" − ")));
 }
 
+function photoEvidence(a) {
+  const photo = a.analysis && a.analysis.photo;
+  if (!photo) return null;
+  const models = Array.isArray(photo.models) ? photo.models.filter(x => typeof x === "string").slice(0, 5) : [];
+  const text = models.length ? "Référence visible sur la photo : " + models.join(", ")
+    : photo.status === "ok" ? "Photo lue : aucune référence reconnue"
+    : photo.status === "no_text" ? "Aucune référence lisible sur la photo"
+    : photo.status === "unavailable" ? "Lecture des références indisponible sur ce PC"
+    : photo.status === "error" ? "Lecture des références en échec"
+    : "";
+  return text ? el("div", {class: "breakdown", title: "Indice visuel uniquement. Ne confirme ni le modèle vendu ni son fonctionnement."},
+    text) : null;
+}
+
 function analysisBox(a) {
   const an = a.analysis;
-  if (!an) return null;
+  if (!an || !an.fonctionnement || !an.type || !an.quantite || !an.etat) return null;
   const quote = fact => (fact && fact.preuves && fact.preuves[0])
     ? ` — « ${fact.preuves[0].extrait} » (${fact.preuves[0].source})` : "";
   const stateColor = {teste_ok: "var(--accent)", non_teste: "var(--warn)", hs: "var(--bad)"}[an.fonctionnement.valeur] || "var(--muted)";
@@ -560,25 +981,36 @@ function analysisBox(a) {
 function offerText(a) {
   // Jamais au-dessus du prix plafond : sinon la marge n'y est plus.
   const target = Math.floor((a.price || 0) * 0.9);
-  const ceiling = a.max_offer !== null && a.max_offer !== undefined && a.max_offer !== "" ? Number(a.max_offer) : Infinity;
-  const offer = Math.max(1, Math.min(target, ceiling));
+  const localEstimate = soldEstimates.get(String(a.id));
+  const originalCeiling = a.max_offer !== null && a.max_offer !== undefined && a.max_offer !== "" ? Number(a.max_offer) : Infinity;
+  const ceiling = localEstimate?.max_purchase_eur != null ? Math.min(originalCeiling, localEstimate.max_purchase_eur) : originalCeiling;
+  if ((a.source === "repair" ? (a.repair_status !== "AFFAIRE" && a.repair_status !== "A_NEGOCIER") : radarTier(a) !== 0)
+      || ceiling < 1 || !Number.isFinite(ceiling))
+    return "Bonjour ! Pouvez-vous confirmer le modèle exact, préciser la panne et me dire ce qui a été testé ? Merci !";
+  const offer = Math.max(1, Math.min(target, Math.floor(ceiling)));
   return `Bonjour ! Votre annonce m'intéresse, je peux la prendre tout de suite à ${offer} € si ça vous convient. Merci !`;
 }
 
 function card(a, isNew) {
   const img = safeUrl(a.image);
   const url = safeUrl(a.url);
+  const legacyLead = isGeneralReview(a);
   const repairLabel = {AFFAIRE: "Affaire à réparer", A_NEGOCIER: "À négocier", A_VERIFIER: "À vérifier"};
-  const leadLabel = {A_NEGOCIER: "À négocier", PISTE: `Piste · publiée il y a ${a.age != null ? Math.round(a.age / 60 * 10) / 10 : "?"} h`};
   const badges = el("div", {class: "badges"},
     a.repair_status ? el("span", {class: "badge r-" + a.repair_status}, repairLabel[a.repair_status] || a.repair_status) : null,
-    a.source === "lead" && leadLabel[a.statut] ? el("span", {class: "badge r-" + (a.statut === "A_NEGOCIER" ? "A_NEGOCIER" : "A_VERIFIER")}, leadLabel[a.statut]) : null,
+    a.manual ? el("span", {class:"badge"}, "Ajout manuel · non vérifié") : null,
+    a.source === "resale_intake" ? el("span",{class:"badge r-A_VERIFIER"},"Fonctionnel déclaré · à comparer") : null,
+    (a.source === "repair" || a.source === "resale_intake") && repairSourceLabel(a.url) ? el("span",{class:"badge"},repairSourceLabel(a.url)) : null,
+    a.repair_discovery ? el("span", {class:"badge disc"}, "Hors catalogue") : null,
+    a.history_review ? el("span", {class: "badge r-A_VERIFIER"}, "Historique à vérifier") : null,
+    legacyLead ? el("span", {class: "badge r-A_VERIFIER"}, "À vérifier") : null,
     a.doutes ? el("span", {class: "badge sus"}, "Doute") : null,
     a.score ? el("span", {class: "badge score"}, `${a.score}/10`) : null,
     isFast(a) ? el("span", {class: "badge fast"}, `⚡ ${pct(a.fast_rate)} partent < 30 min`) : null,
-    a.zone === "SUPER_JACKPOT" || a.zone === "JACKPOT" ? el("span", {class: "badge jack"}, a.zone.replace("_", " ")) : null,
+    radarTier(a) === 0 && (a.zone === "SUPER_JACKPOT" || a.zone === "JACKPOT")
+      ? el("span", {class: "badge jack"}, a.zone.replace("_", " ")) : null,
     a.zone === "SUSPECT" ? el("span", {class: "badge sus"}, "À vérifier") : null,
-    a.zone === "DECOUVERTE" ? el("span", {class: "badge disc"}, `Découverte · ${Math.round((a.ratio || 0) * 100)} % du prix habituel`) : null,
+    a.zone === "DECOUVERTE" ? el("span", {class: "badge disc"}, Number.isFinite(a.ratio) ? `Découverte · ${Math.round(a.ratio * 100)} % de la médiane des annonces` : "Découverte") : null,
     el("span", {class: "badge"}, a.source === "scalp" ? `Scalp · ${a.product}` : (a.product || a.type)),
   );
   const decided = a.decision;
@@ -595,24 +1027,36 @@ function card(a, isNew) {
       el("div", {class: "prices"},
         el("span", {class: "price"}, eur(a.price)),
         a.cost ? el("span", {class: "muted"}, `total ${eur(a.cost)}`) : null,
-        a.margin ? el("span", {class: "margin"}, `+${eur(a.margin, 0)}`) : null,
+        !legacyLead && a.source !== "resale_intake" && a.margin != null ? el("span", {class: a.margin > 0 ? "margin" : "muted"}, `${a.margin > 0 ? "+" : ""}${eur(a.margin, 0)}`) : null,
       ),
-      ceilingBox(a),
+      soldEvidence(a),
+      legacyLead || a.source === "resale_intake" || a.manual || a.repair_discovery || a.source !== "repair" && soldEstimates.has(String(a.id)) ? null : ceilingBox(a),
+      legacyLead ? el("div", {class:"muted"}, "Modèle, état et rentabilité à confirmer. Pas de marge ni de plafond validés.") : null,
       el("div", {class: "meta"},
-        a.resale ? el("span", {}, `revente ~${eur(a.resale, 0)}`) : null,
+        !legacyLead && a.source !== "resale_intake" && a.resale ? el("span", {}, `revente ~${eur(a.resale, 0)}`) : null,
         a.fast_price ? el("span", {}, `part vite à ~${eur(a.fast_price, 0)}`) : null,
-        a.age !== null ? el("span", {}, `publiée il y a ${Math.round(a.age)} min`) : null,
-        el("span", {}, ago(a.time)),
+        Number.isFinite(a.age) ? el("span", {}, `${a.age_source==="estimation" ? "âge estimé au relevé" : a.age_source==="fiche" ? "âge affiché sur la fiche" : "âge au relevé"} : ${Math.round(a.age)} min`) : null,
+        el("span", {}, a.manual ? "Ajout dans le bot : " + ago(a.time) : ago(a.time)),
       ),
       (a.source === "discovery" || a.source === "repair") && a.reason ? el("div", {class: "breakdown"}, a.reason) : null,
       analysisBox(a),
+      photoEvidence(a),
+      a.repair_evidence ? el("details", {style:"margin-top:5px"}, el("summary", {}, "Enquête réparation"),
+        ...(a.repair_evidence.faults || []).map(x => el("div", {class:"breakdown"}, x.label + " · " + x.source + " : « " + x.excerpt + " »")),
+        ...(a.repair_evidence.risks || []).map(x => el("div", {class:"risk"}, x.label)),
+        ...(a.repair_evidence.checks || []).map(x => el("div", {class:"breakdown"}, x)),
+        el("div", {class:"muted"}, a.repair_availability === "en_ligne" ? "Fiche relue : annonce accessible au passage." : "Disponibilité à confirmer."),
+        el("div", {class:"muted"}, "Marge non estimée : confirmer la référence, chiffrer la pièce livrée et comparer des ventes conclues.")) : null,
+      a.verification && !a.repair_evidence ? el("div", {class:"breakdown"}, "Avant achat : " + a.verification) : null,
       a.risk ? el("div", {class: "risk"}, "⚠ " + a.risk) : null,
     ),
     el("div", {class: "actions"},
       url ? el("a", {class: "btn primary buy", href: url, target: "_blank", rel: "noopener noreferrer",
-                     title: "Ouvre l'annonce : il ne reste qu'à cliquer « Acheter » sur Vinted"}, "Acheter ↗") : null,
-      el("button", {class: "btn small", title: "Copier un message d'offre à -10 %",
-        onclick: () => navigator.clipboard.writeText(offerText(a)).then(() => toast("Message d'offre copié"))}, "Offre"),
+                     title: "Ouvrir l’annonce sur Vinted"}, a.repair_status === "A_VERIFIER" ? "Vérifier ↗" : "Voir l’annonce ↗") : null,
+      a.source === "resale_intake" ? null : el("button", {class: "btn small", title: "Copier un brouillon sans dépasser le plafond",
+        onclick: () => navigator.clipboard.writeText(offerText(a)).then(() => toast("Brouillon copié"))}, (a.source === "repair" ? (a.repair_status === "A_VERIFIER" || !(a.max_offer >= 1)) : radarTier(a) !== 0) ? "Question" : "Offre"),
+      a.source === "repair" ? el("button", {class:"btn small", onclick:()=>repairEconomicsDialog(a)}, "Évaluer la réparation") : null,
+      (state.data?.new_tools || a.source === "resale_intake") ? el("button", {class: "btn small", title:"Prix de ventes effectivement conclues", onclick:()=>soldDialog(a)}, "Ventes comparables") : null,
       decisionSelect,
     ),
   );
@@ -626,6 +1070,21 @@ function allDeals() {
 }
 
 // ---------------------------------------------------------------- apprentissage
+$("#benchmark-go").onclick = async () => {
+  const out=$("#benchmark-result"), file=$("#benchmark-csv").files[0], button=$("#benchmark-go");
+  if (!file || file.size > 248000) { out.textContent="Sélectionne un CSV de moins de 248 Ko."; return; }
+  button.disabled=true; out.textContent="Comparaison en cours…";
+  try {
+    const r=await api("/api/rank-benchmark", {csv:await file.text(), cutoff:$("#benchmark-cutoff").value ? $("#benchmark-cutoff").value+"T00:00:00Z" : null,
+      margin_min:$("#benchmark-margin").value, synthetic:$("#benchmark-demo").checked});
+    const label={insufficient_data:"Données insuffisantes pour conclure",descriptive_only:"Résultat descriptif, le tri reste inchangé",synthetic_only:"Cas de test uniquement"};
+    const row=(name,x)=>el("tr",{},el("td",{},name),el("td",{},x?.top10_relevant ?? "–"),el("td",{},x?.top10_known ?? "–"),el("td",{},x?.top10_unknown ?? "–"));
+    out.replaceChildren(el("p",{class:"hint"},label[r.status] || r.status),
+      el("table",{},el("thead",{},el("tr",{},...["Classement","Pertinentes","Jugées","Inconnues"].map(x=>el("th",{},x)))),
+        el("tbody",{},row("Ancien Top 10",r.old),row("Nouveau Top 10",r.new))),
+      el("p",{class:"hint"},"Une annonce au statut inconnu ne compte pas comme vendue ou rentable."));
+  } catch(e) {out.textContent=e.message;} finally {button.disabled=false;}
+};
 async function loadLearning() {
   try {
     const r = await api("/api/learning"), rep = r.rapport;
@@ -700,16 +1159,224 @@ document.querySelector('nav button[data-tab="learn"]').addEventListener("click",
 
 // ---------------------------------------------------------------- à réparer
 function renderRepairs() {
+  const resale=state.data.resale_candidates || [];
+  $("#resale-candidates-panel").hidden=!state.data.marketplace_import && !resale.length;
+  setChildren($("#resale-cards"), resale.length ? resale.slice(0,120).map(r=>card(r,false))
+    : el("div",{class:"empty",style:"grid-column:1/-1"},"Aucune annonce fonctionnelle à comparer pour l’instant."));
+  const repairJobs = (state.data.jobs || []).filter(j => j.kind === "repair");
+  const pass = repairJobs.find(j => j.result?.kind === "repair_pass")?.result || state.data.repair_last_pass;
+  $("#r-last-pass").textContent = pass
+    ? `Dernier passage à ${new Date(pass.completed).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})} : ${pass.recherches_terminees}/${pass.planned} recherches, ${pass.lues} occurrences lues · ${pass.deja_vues} déjà vues, ${pass.trop_anciennes} anciennes${pass.anciennes_estimees ? ` (dont ${pass.anciennes_estimees} estimées)` : ""}, ${pass.hors_prix} hors prix, ${pass.hors_mode} hors mode${pass.dates_a_verifier ? ` · ${pass.pistes_recuperees_date || 0}/${pass.dates_a_verifier} pistes repêchées après contrôle de la date` : ""}${pass.interrompu ? " · passage interrompu" : ""}.`
+    : (repairJobs.some(j=>j.running) ? "Passage en cours · bilan à la fin." : "Pas de bilan de passage depuis l’ouverture du tableau.");
   const filter = $("#r-status").value;
-  const rows = (state.data.repairs || []).filter(r => !filter || r.repair_status === filter);
+  const all = state.data.repairs || [], options = repairFilters();
+  if (!options) return;
+  const rows = all.filter(r => (!filter || r.repair_status === filter)
+    && (!options.known_only || !r.repair_discovery)
+    && (!options.family || (r.family || "console") === options.family)
+    && (options.min_price == null || (r.price != null && r.price >= options.min_price))
+    && (options.max_price == null || (r.price != null && r.price <= options.max_price))
+    && (options.min_margin == null || (r.margin != null && r.margin >= options.min_margin)));
+  $("#r-result").textContent = `${rows.length} sur ${all.length} piste(s) · Les filtres de prix s'appliquent aussi au prochain scan.`;
   const order = {AFFAIRE: 0, A_NEGOCIER: 1, A_VERIFIER: 2};
-  rows.sort((x, y) => (order[x.repair_status] ?? 3) - (order[y.repair_status] ?? 3) || (y.time || "").localeCompare(x.time || ""));
+  function evidencePriority(r) {
+    const e = r.repair_evidence;
+    const risks = (e?.risks || []).map(x => x.code);
+    if (e?.safety_blocked || risks.some(x => ["lock", "water", "battery_swollen", "contradiction", "lot"].includes(x))) return 3;
+    if (risks.some(x => ["for_parts", "untested", "board", "power"].includes(x))) return 2;
+    return (e?.faults || []).some(x => !["generic_defect", "for_parts"].includes(x)) ? 0 : 1;
+  }
+  rows.sort((x, y) => (order[x.repair_status] ?? 3) - (order[y.repair_status] ?? 3)
+    || evidencePriority(x) - evidencePriority(y) || (y.time || "").localeCompare(x.time || ""));
   $("#repair-cards").replaceChildren(...(rows.length ? rows.slice(0, 120).map(r => card(r, false))
-    : [el("div", {class: "empty", style: "grid-column:1/-1"}, "Aucune console à réparer trouvée pour l'instant. Lance « Surveiller en continu ».")]));
+    : [el("div", {class: "empty", style: "grid-column:1/-1"}, all.length ? "Aucune piste ne correspond à ces filtres." : "Aucune piste de réparation enregistrée. Les modèles du catalogue ne sont pas des annonces. Pour vérifier le démarrage du navigateur sans rechercher d’annonces, ouvre Moteur → Tester Chromium localement.")]));
 }
-$("#r-status").addEventListener("input", () => state.data && renderRepairs());
-$("#repair-loop").onclick = () => startJob({kind: "repair", loop: true, interval: 300});
-$("#repair-once").onclick = () => startJob({kind: "repair"});
+function repairSourceLabel(value) {
+  try {
+    const u=new URL(value);
+    if(u.protocol!=="https:" || u.username || u.password || u.port) return "";
+    const hosts = {
+      "vinted.be":"Vinted","www.vinted.be":"Vinted","vinted.fr":"Vinted","www.vinted.fr":"Vinted",
+      "vinted.nl":"Vinted","www.vinted.nl":"Vinted","facebook.com":"Facebook Marketplace",
+      "www.facebook.com":"Facebook Marketplace","m.facebook.com":"Facebook Marketplace",
+      "2ememain.be":"2ememain","www.2ememain.be":"2ememain","2dehands.be":"2dehands","www.2dehands.be":"2dehands"
+    };
+    return Object.hasOwn(hosts,u.hostname) ? hosts[u.hostname] : "";
+  } catch {return "";}
+}
+const repairSourceSearch=$("#repair-source-search");
+function refreshRepairSourceLinks() {
+  const f=new FormData(repairSourceSearch);
+  const words=[f.get("query"),f.get("fault")].map(x=>String(x||"").trim()).filter(Boolean).join(" ");
+  const v=new URL("https://www.vinted.be/catalog");
+  const fb=new URL(words ? "https://www.facebook.com/marketplace/brussels/search/" : "https://www.facebook.com/marketplace/brussels/");
+  const two=new URL(words ? "https://www.2ememain.be/q/"+encodeURIComponent(words).replace(/%20/g,"+")+"/"
+    : "https://www.2ememain.be/");
+  if(words){v.searchParams.set("search_text",words);fb.searchParams.set("query",words);}
+  const enteredMax=$("#r-max").valueAsNumber;
+  const max=Number.isFinite(enteredMax) && enteredMax>=0 ? Math.min(enteredMax,300) : 300;
+  v.searchParams.set("order","newest_first");
+  v.searchParams.set("price_to",String(max));
+  two.hash="Language:all-languages|PriceCentsTo:"+Math.round(max*100)+"|sortBy:SORT_INDEX|sortOrder:DECREASING";
+  $("#repair-source-vinted").href=v.href;
+  $("#repair-source-facebook").href=fb.href;
+  $("#repair-source-2ememain").href=two.href;
+}
+repairSourceSearch.addEventListener("input",refreshRepairSourceLinks);
+$("#r-max").addEventListener("input",refreshRepairSourceLinks);
+$("#r-reset").addEventListener("click",()=>queueMicrotask(refreshRepairSourceLinks));
+repairSourceSearch.addEventListener("submit",e=>e.preventDefault());
+refreshRepairSourceLinks();
+
+const repairBatchForm=$("#repair-batch-form");
+const repairBatchText=repairBatchForm.elements.rows;
+const repairBatchMode=repairBatchForm.elements.mode;
+const repairBatchSave=repairBatchForm.querySelector('[value="save"]');
+const repairBatchPreview=repairBatchForm.querySelector('[value="preview"]');
+const repairBatchResult=$("#repair-batch-result");
+let repairBatchReady=null, repairBatchBusy=false;
+repairBatchForm.addEventListener("input",()=>{
+  repairBatchReady=null;
+  repairBatchSave.disabled=true;
+  repairBatchResult.textContent="";
+});
+function parseRepairBatch(text) {
+  const rows=[], lines=[], rejected=[];
+  for(const [index, raw] of text.replace(/^\uFEFF/,"").split(/\r\n|\n|\r/).entries()){
+    if(!raw.trim()) continue;
+    const cols=raw.split("\t").map(x=>x.trim());
+    if(!rows.length && !rejected.length && /^(lien|url)$/i.test(cols[0]) &&
+      /^(prix|price)$/i.test(cols[1]||"") && /^(titre|title)$/i.test(cols[2]||"")) continue;
+    const line=index+1;
+    if(cols.length<3 || cols.length>4 || !cols[0] || !cols[1] || !cols[2]){
+      rejected.push({line,reason:"Il faut un lien, un prix et un titre séparés par des tabulations. Description facultative."});
+      continue;
+    }
+    const [url,price,title,description=""]=cols;
+    rows.push({url,price,title,description});
+    lines.push(line);
+  }
+  return {rows,lines,rejected};
+}
+repairBatchForm.addEventListener("submit",async e=>{
+  e.preventDefault();
+  const save=e.submitter?.value==="save";
+  if(repairBatchBusy) return;
+  const raw=repairBatchText.value;
+  const mode=repairBatchMode.value;
+  if(save && (repairBatchReady?.raw!==raw || repairBatchReady?.mode!==mode)) return;
+  const {rows,lines,rejected:localErrors}=parseRepairBatch(raw);
+  if(!rows.length && !localErrors.length){repairBatchResult.textContent="Colle au moins une annonce.";return;}
+  if(rows.length+localErrors.length>30){repairBatchResult.textContent="Limite de 30 annonces par import.";return;}
+  repairBatchBusy=true;
+  repairBatchReady=null;
+  repairBatchSave.disabled=repairBatchPreview.disabled=true;
+  repairBatchText.readOnly=true;
+  repairBatchMode.disabled=true;
+  repairBatchResult.textContent=save?"Enregistrement local…":"Analyse locale…";
+  try{
+    const r=rows.length ? await api("/api/repairs/import",{mode,rows,save}) : {accepted:[],rejected:[],saved:0};
+    const accepted=Array.isArray(r.accepted)?r.accepted:[];
+    const rejected=[...localErrors,...(Array.isArray(r.rejected)?r.rejected:[]).map(x=>({...x,line:lines[x.line-1]??x.line}))];
+    rejected.sort((a,b)=>a.line-b.line);
+    setChildren(repairBatchResult,
+      el("p",{},el("b",{},save?String(r.saved??0)+" piste(s) enregistrée(s)":String(accepted.length)+" fiche(s) prête(s) à importer"),
+        " · "+rejected.length+" ligne(s) refusée(s). Bénéfice non calculé."),
+      accepted.length?el("ul",{},...accepted.map(({line,repair})=>{
+        const row=repair||{}, label=repairSourceLabel(row.url);
+        const reason=Array.isArray(row.manque)?row.manque.join(" · "):(row.reason||"");
+        return el("li",{},"Ligne "+(lines[line-1]??line)+" : "+(row.title||row.modele||"Annonce"),
+          label ? " · "+label : "", " · "+(reason||(mode==="resale"?
+            "Fonctionnement déclaré, non vérifié. À comparer à des ventes conclues.":
+            "À vérifier : disponibilité et état non confirmés.")));
+      })):null,
+      rejected.length?el("ul",{},...rejected.map(x=>el("li",{},"Ligne "+x.line+" refusée : "+x.reason))):null);
+    if(!save&&accepted.length) repairBatchReady={raw,mode};
+    if(save&&(r.saved??0)>0) await refresh();
+  } catch(err){repairBatchResult.textContent=err.message;}
+  finally{
+    repairBatchBusy=false;
+    repairBatchText.readOnly=false;
+    repairBatchMode.disabled=false;
+    repairBatchPreview.disabled=false;
+    repairBatchSave.disabled=repairBatchReady===null;
+  }
+});
+
+$("#repair-intake-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const form=e.currentTarget, save=e.submitter?.value === "save", out=$("#repair-intake-result");
+  [...form.querySelectorAll("button")].forEach(b=>b.disabled=true);
+  try {
+    const data=Object.fromEntries(new FormData(form));
+    const r=await api("/api/repairs/manual",{...data,save});
+    const p=r.repair;
+    out.textContent=(r.saved ? "Piste ajoutée · " : "") + p.modele + " · " +
+      (p.pannes?.length ? p.pannes.join(", ") + " · " : "") + p.manque.join(" · ");
+    if (r.saved) {
+      $("#r-reset").click();
+      await refresh();
+    }
+  } catch(e) {out.textContent=e.message;} finally {
+    [...form.querySelectorAll("button")].forEach(b=>b.disabled=false);
+  }
+});
+function repairFilters() {
+  const family = $("#r-family").value;
+  const values = family ? {family} : {};
+  if ($("#r-known-only").checked) values.known_only = true;
+  for (const [selector, key] of [["#r-min", "min_price"], ["#r-max", "max_price"], ["#r-margin", "min_margin"]]) {
+    const field = $(selector);
+    if (!field.validity.valid) {
+      $("#r-result").textContent = "Montant invalide.";
+      return null;
+    }
+    if (field.value !== "") values[key] = field.valueAsNumber;
+  }
+  if (values.min_price != null && values.max_price != null && values.min_price > values.max_price) {
+    $("#r-result").textContent = "Le prix minimum dépasse le prix maximum.";
+    return null;
+  }
+  return values;
+}
+for (const selector of ["#r-family", "#r-status", "#r-min", "#r-max", "#r-margin", "#r-known-only"])
+  $(selector).addEventListener("input", () => state.data && renderRepairs());
+$("#r-reset").onclick = () => {
+  $("#r-known-only").checked = false;
+  for (const selector of ["#r-family", "#r-status", "#r-min", "#r-max", "#r-margin"]) $(selector).value = "";
+  if (state.data) renderRepairs();
+};
+$("#r-photo-test").onclick = async () => {
+  const button = $("#r-photo-test"), file = $("#r-photo-file").files[0], out = $("#r-photo-result");
+  if (!file || file.size > 5000000) { out.textContent = "Choisis une image de 5 Mo maximum."; return; }
+  button.disabled = true; out.textContent = "Lecture en cours…";
+  try {
+    const vision = $("#r-photo-vision").checked;
+    const res = await fetch("/api/photo/check" + (vision ? "?vision=1" : ""), {
+      method: "POST", headers: {"Content-Type": file.type || "application/octet-stream"}, body: file,
+    });
+    if (!res.ok) throw new Error(await res.text());
+    const result = await res.json(), models = result.ocr_models || [];
+    out.textContent = models.length ? "Référence lue : " + models.join(", ")
+      : result.ocr_status === "unavailable" ? "La lecture des références n'est pas disponible sur ce PC."
+      : result.status === "invalid" || result.ocr_status === "invalid_image" || result.analysed === false || result.error ? "Image non lisible."
+      : result.ocr_status === "error" ? "La lecture de la référence a échoué."
+      : "Aucune référence identifiable sur l’image.";
+    if (vision && result.vision) {
+      const v=result.vision, labels={device:"appareil visible",box:"emballage visible",accessory:"accessoire visible",unknown:"indéterminé"};
+      out.textContent += v.status === "ok"
+        ? ` · Vision locale : ${labels[v.kind] || "indéterminé"}${v.kind !== "unknown" && v.evidence?.length ? " ("+v.evidence.join(" ; ")+")" : ""}. Ne prouve pas l’état ni le contenu vendu.`
+        : ` · Vision locale non disponible : ${v.status || "erreur"}. L’OCR reste utilisable.`;
+    }
+  } catch (e) { out.textContent = e.message; }
+  finally { button.disabled = false; }
+};
+function launchRepair(loop) {
+  const filters = repairFilters();
+  if (filters) return startJob({kind: "repair", loop, ...filters});   // intervalle : config.json
+}
+$("#repair-loop").onclick = () => launchRepair(true);
+$("#repair-once").onclick = () => launchRepair(false);
 
 const rc = {data: null};
 function csv(list) { return (list || []).join(", "); }
@@ -725,6 +1392,7 @@ function renderCatalog() {
     field("Autres frais (€)", numInput(rules.autres_frais, {"data-rule": "autres_frais"})),
     field("Annonces de moins de (h)", numInput(rules.age_max_heures ?? 72, {"data-rule": "age_max_heures"})),
   );
+  const familyLabels = {console:"Console",pc:"PC portable",mac:"MacBook",audio:"Audio",photo:"Photo"};
   $("#rc-models").replaceChildren(...data.modeles.map((m, i) => {
     const missing = (m.revente_prudente == null ? 1 : 0) + (m.pannes || []).filter(p => p.piece == null).length;
     const faults = el("div", {},
@@ -734,13 +1402,18 @@ function renderCatalog() {
         el("input", {type: "number", min: 0, value: p.piece ?? "", placeholder: "pièce €", "data-f": "piece", "data-m": i, "data-p": j}),
         el("button", {class: "btn small danger", title: "Supprimer la panne", onclick: () => { syncCatalog(); m.pannes.splice(j, 1); renderCatalog(); }}, "×"))),
       el("button", {class: "btn small", onclick: () => { syncCatalog(); (m.pannes = m.pannes || []).push({nom: "", mots: [], piece: null}); renderCatalog(); }}, "+ Panne"));
-    return el("details", {class: "model", open: m._open || undefined, ontoggle: e => { m._open = e.target.open; }},
+    return el("details", {class: "model", "data-search":[m.nom,familyLabels[m.famille || "console"],...(m.variantes || [])].join(" "),
+      open: m._open || undefined, ontoggle: e => { m._open = e.target.open; }},
       el("summary", {},
         el("input", {type: "checkbox", checked: m.actif !== false, "data-m": i, "data-k": "actif", onclick: e => e.stopPropagation()}),
         m.nom || "Nouveau modèle",
+        el("span", {class:"muted"}, familyLabels[m.famille || "console"] || "Appareil"),
         el("span", {class: "muted"}, missing ? `${missing} prix manquant(s)` : "complet")),
+      m.verification ? el("p",{class:"hint"},"Avant achat : "+m.verification) : null,
       el("div", {class: "grid2"},
         field("Nom", el("input", {value: m.nom, "data-m": i, "data-k": "nom"})),
+        field("Famille", el("select", {"data-m": i, "data-k":"famille"}, ...Object.entries(familyLabels).map(([v,label]) =>
+          el("option",{value:v,selected:v===(m.famille || "console")},label)))),
         field("Revente prudente une fois réparée (€)", numInput(m.revente_prudente, {"data-m": i, "data-k": "revente_prudente"})),
         field("Mots pour reconnaître le modèle", el("input", {value: csv(m.variantes), "data-m": i, "data-k": "variantes"})),
         field("Mots à exclure", el("input", {value: csv(m.exclure), "data-m": i, "data-k": "exclure"}))),
@@ -749,7 +1422,16 @@ function renderCatalog() {
       el("div", {style: "text-align:right;margin-top:8px"},
         el("button", {class: "btn small danger", onclick: () => { if (confirm(`Supprimer « ${m.nom} » ?`)) { syncCatalog(); data.modeles.splice(i, 1); renderCatalog(); } }}, "Supprimer ce modèle")));
   }));
+  filterRepairCatalog();
 }
+
+function filterRepairCatalog() {
+  const clean = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+  const q = clean($("#rc-find").value.trim()), nodes = [...document.querySelectorAll("#rc-models .model")];
+  for (const node of nodes) node.hidden = Boolean(q && !clean(node.dataset.search).includes(q));
+  $("#rc-count").textContent = `${nodes.filter(n => !n.hidden).length} / ${nodes.length} modèles`;
+}
+$("#rc-find").addEventListener("input", filterRepairCatalog);
 
 function syncCatalog() {
   const data = rc.data;
@@ -785,12 +1467,14 @@ loadCatalog();
 function renderFeed(newIds = new Set()) {
   const q = $("#f-q").value.trim().toLowerCase();
   const src = $("#f-src").value, sort = $("#f-sort").value, fastOnly = $("#f-fast").checked;
-  let deals = allDeals().filter(a =>
-    (!src || a.source === src) && (!fastOnly || isFast(a)) &&
+  const readiness = $("#f-readiness").value;
+  let deals = uniqueById(allDeals().filter(a => !src || a.source === src)).filter(a =>
+    (!fastOnly || isFast(a)) &&
+    (!readiness || (readiness === "actionable" ? radarTier(a) === 0 : [1, 2].includes(radarTier(a)))) &&
     (!q || `${a.title} ${a.product}`.toLowerCase().includes(q)));
   deals.sort(sort === "new" ? (a, b) => (b.time || "").localeCompare(a.time || "")
-           : sort === "margin" ? (a, b) => (b.margin || 0) - (a.margin || 0)
-           : (a, b) => rank(b) - rank(a));
+           : sort === "margin" ? (a, b) => (b.margin ?? -Infinity) - (a.margin ?? -Infinity) || compareRadar(a, b)
+           : compareRadar);
   const box = $("#cards");
   box.replaceChildren(...deals.slice(0, 120).map(a => card(a, newIds.has(a.source + a.id))));
   if (!deals.length) box.replaceChildren(el("div", {class: "empty", style: "grid-column:1/-1"},
@@ -838,7 +1522,21 @@ function renderSpeed() {
 
 // ---------------------------------------------------------------- moteur
 function renderJobs() {
-  const jobs = state.data.jobs;
+  const jobs = state.data.jobs || [];
+  const scans = jobs.filter(j => ["scan", "repair", "watch"].includes(j.kind));
+  const scanning = scans.some(j => j.running);
+  const recent = scans.filter(j => j.ended).sort((a, b) => b.ended - a.ended)[0];
+  const last = recent ? " · Dernière tâche terminée à " + new Date(recent.ended * 1000).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"})
+    + (recent.returncode === 0 ? "" : " (avec arrêt ou erreur)") : " · Aucun passage terminé depuis l’ouverture du serveur";
+  const lastScan = scans[0];
+  const browserFailed = lastScan && lastScan.browser_failed;
+  $("#radar-health").textContent = state.data.review_only
+    ? "Tableau complémentaire · Les scans se gèrent depuis le tableau principal (port 8765)."
+    : (browserFailed ? "Dernier démarrage en échec : Chromium n’a lu aucune annonce."
+      : (scanning ? "Scan ou veille active" : "Scanner arrêté") + last)
+      + " · Une fiche affichée ne garantit pas que l’annonce est encore disponible.";
+  for (const id of ["#repair-loop","#repair-once","#scan-loop","#scan-once"])
+    $(id).disabled = Boolean(state.data.review_only);
   const running = jobs.filter(j => j.running).length;
   $("#k-jobs").textContent = running;
   $("#k-dot").classList.toggle("live", running > 0);
@@ -847,7 +1545,7 @@ function renderJobs() {
     el("span", {class: "dot" + (j.running ? " live" : "")}),
     el("div", {class: "grow"},
       el("div", {style: "font-weight:600"}, j.label),
-      el("div", {class: "last"}, j.last_line || "…")),
+      el("div", {class: "last"}, j.browser_failed ? "Chromium n’a pas démarré ; aucune annonce lue." : (j.last_line || "…"))),
     j.running ? el("button", {class: "btn small danger", onclick: e => { e.stopPropagation(); stopJob(j.id); }}, "Arrêter") : null,
   )) : [el("div", {class: "muted"}, "Aucune tâche lancée.")]));
 }
@@ -898,7 +1596,16 @@ api("/api/mobile").then(m => {
 // Les notifications web ne marchent pas en http sur iPhone : on masque l'option.
 if (!("Notification" in window)) $("#f-notif").closest("label").hidden = true;
 
-$("#scan-loop").onclick = () => startJob({kind: "scan", loop: true, pause: 60});
+$("#check-browser").onclick = async () => {
+  const button = $("#check-browser"), out = $("#browser-check-result");
+  button.disabled = true; out.textContent = "Ouverture d’une page de test locale…";
+  try {
+    const r = await api("/api/check/browser", {});
+    out.textContent = r.ok ? "Chromium fonctionne. Le test n’a contacté aucun site et n’a lancé aucun scan." : r.reason || "Le test local a échoué.";
+  } catch (e) {out.textContent = e.message;} finally {button.disabled = false;}
+};
+// Pause entre deux passages : réglée dans config.json (mode discret).
+$("#scan-loop").onclick = () => startJob({kind: "scan", loop: true});
 $("#scan-once").onclick = () => startJob({kind: "scan"});
 
 // ---------------------------------------------------------------- scalp
@@ -947,22 +1654,33 @@ function renderCheapest(result) {
 async function refresh() {
   try {
     const data = await api("/api/overview");
-    const notifiable = [...data.alerts, ...data.finds,
-                        ...(data.repairs || []).filter(r => r.repair_status === "AFFAIRE")];
+    for (const key of ["alerts", "finds", "leads"]) data[key] = (data[key] || []).map(publicRadarCard);
+    const cutoff = Date.now() - 15 * 60 * 1000;
+    const notifiable = [...(data.alerts || []).filter(a => radarTier(a) === 0),
+                        ...(data.finds || []).filter(a => radarTier(a) < 2),
+                        ...(data.repairs || []).filter(r => r.repair_status === "AFFAIRE" && radarTier(r) === 0)]
+      .filter(a => Date.parse(a.time) >= cutoff);
     const keys = new Set(notifiable.map(a => a.source + a.id));
     let fresh = [];
     if (state.known) fresh = notifiable.filter(a => !state.known.has(a.source + a.id));
     state.known = keys; state.data = data;
+    $("#repair-intake").hidden = !data.manual_repair;
+    $("#repair-import-panel").hidden = !data.marketplace_import;
+    $("#r-open-options").hidden = !data.open_repair;
+    $("#benchmark-tools").hidden = !data.new_tools;
+    $("#r-photo-vision-label").hidden = !data.new_tools;
     const dayAgo = Date.now() - 86400000;
-    const recent = allDeals().filter(a => Date.parse(a.time) >= dayAgo);
-    const margins = recent.map(a => a.margin).filter(m => m);
+    const recent = uniqueById(allDeals()).filter(a => Date.parse(a.time) >= dayAgo && radarTier(a) === 0);
+    const margins = recent.map(a => a.margin).filter(Number.isFinite);
     $("#k-today").textContent = recent.length;
     $("#k-margin").textContent = margins.length ? eur(margins.reduce((s, m) => s + m, 0) / margins.length, 0) : "–";
     $("#k-fast").textContent = data.speed.fast_24h;
     renderFeed(new Set(fresh.map(a => a.source + a.id)));
     renderSpeed(); renderJobs(); renderRepairs();
     notifyNew(fresh);
-  } catch (_) {}
+  } catch (_) {
+    $("#radar-health").textContent = "Tableau non actualisé · Vérifie que le serveur répond.";
+  }
 }
 refresh();
 setInterval(refresh, 4000);

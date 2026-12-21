@@ -58,13 +58,16 @@ BROKEN = (
 NEGATIONS = {"ne", "n", "non", "pas", "plus", "jamais", "niet", "not", "no", "geen", "nicht"}
 EMPTY_BOX = ("boite vide", "boite seule", "juste la boite", "empty box", "box only",
              "lege doos", "alleen doos", "caja vacia", "solo caja", "scatola vuota",
-             "sans console", "sans le jeu", "sans jeu", "pas de console")
+             "boite sans console", "boite sans jeu", "boitier sans jeu")
 ALONE = ("console seule", "seule", "seul", "sans manette", "sans manettes", "sans joycon",
          "sans joy con", "sans joycons", "sans dock", "sans chargeur", "sans cable",
          "zonder controller", "zonder dock", "zonder lader", "only console", "console only")
 ACCESSORY_START = ("dock", "manette", "manettes", "chargeur", "cable", "coque", "housse",
                    "etui", "joy con", "joycon", "joycons", "support", "station", "controller",
-                   "skin", "sacoche", "pochette", "protection", "verre", "boitier")
+                   "skin", "sacoche", "pochette", "protection", "verre", "boitier",
+                   "gamepad", "game pad", "dual sense", "dualsense", "oplader",
+                   "lader", "hoesje", "cover", "case", "funda", "ladegerat",
+                   "adapter", "adaptateur", "houder", "batterie", "battery", "batterij", "akku")
 ACCESSORIES = {
     "manette": ("manette", "manettes", "controller", "controllers", "dualsense", "joycon",
                 "joy con", "joycons", "pro controller"),
@@ -79,7 +82,22 @@ WITH = ("avec", "+", "et", "inclus", "incluse", "fourni", "fournie", "met", "wit
         "con", "mit", "plus")
 # Plusieurs exemplaires du PRODUIT ; « + 2 jeux » ou « 2 manettes » sont des
 # accessoires inclus, pas un lot.
-LOT_RE = re.compile(r"\b(?:lot\s+de\s+(\d{1,2})|(\d{1,2})\s*x\b|x\s*(\d{1,2})\b|(\d{1,2})\s+(?:consoles|stuks))")
+LOT_RE = re.compile(
+    r"\b(?:lot(?: de)? (\d{1,2})|(\d{1,2})\s*x\b|x\s*(\d{1,2})\b|"
+    r"(\d{1,2})\s+(?:consoles|konsole[n]?|stuks))"
+)
+LOT_CUE_RE = re.compile(r"\b(?:lot|pack|bundle|lote|paket|partij)\b")
+COMPLEMENT_PREFIX_RE = re.compile(
+    r"^(?:(?:lot(?: de)?|pack(?: de)?|bundle(?: of)?|vend|vends|vente de|uniquement|only|alleen)"
+    r"\s+(?:\d{1,2}\s*(?:x\s+)?)?|\d{1,2}x\s+)"
+)
+ACCESSORY_ONLY_WORDS = {"seul", "seule", "seuls", "seules", "uniquement",
+                        "only", "alleen", "enkel"}
+NEGATED_INCLUSION = {"sans", "zonder", "without", "pas", "geen", "ohne", "sin"}
+ABSENT_PRODUCT = ("sans console", "pas de console", "console non incluse",
+                  "console non fournie", "no console", "console not included",
+                  "zonder console", "geen console inbegrepen")
+
 CONDITION_GOOD = ("neuf", "tres bon etat", "comme neuf")
 
 
@@ -148,11 +166,42 @@ def functioning(title, description=""):
 
 
 def quantity(title):
-    match = LOT_RE.search(plain(title))
+    """Préciser le nombre d'articles seulement si le titre le justifie."""
+    text = plain(title)
+    match = LOT_RE.search(text)
     if not match:
+        # A bundle without a count is not evidence that there is exactly one
+        # unit; distinguish it from a normal non-bundle listing.
+        return (None, None) if LOT_CUE_RE.search(text) else (1, None)
+    if not match.group(1) and re.match(
+            r"\s+(?:jeux?|games?|manettes?|controllers?|cables?|chargeurs?)\b",
+            text[match.end():]):
+        # "Xbox Series X 2 manettes" does not announce two consoles.
         return 1, None
     number = next(int(g) for g in match.groups() if g)
-    return max(1, number), {"extrait": plain(title), "source": "titre"}
+    return max(1, number), {"extrait": text, "source": "titre"}
+
+
+def accessory_subject(title):
+    """Un accessoire vendu, pas simplement mentionné avec l'appareil."""
+    text = plain(title)
+    leading = COMPLEMENT_PREFIX_RE.sub("", text)
+    words = text.split()
+    for start in ACCESSORY_START:
+        for subject in (text, leading):
+            if subject == start or subject.startswith(start + " "):
+                # "Manette et console Switch" lists both items; "pour
+                # console Switch", on the other hand, is just compatibility.
+                if re.search(r"(?:\b(?:et|and|en)\b|\+)\s+(?:une\s+|de\s+)?console\b", subject):
+                    continue
+                return start
+        tok = start.split()
+        for i in range(len(words) - len(tok)):
+            after = i + len(tok)
+            if (words[i:after] == tok and words[after] in ACCESSORY_ONLY_WORDS
+                    and not NEGATED_INCLUSION.intersection(words[max(0, i - 2):i])):
+                return start
+    return None
 
 
 def accessories(title, description=""):
@@ -172,9 +221,19 @@ def accessories(title, description=""):
                 # « sans dock avec manette » : la négation ne vaut que juste avant.
                 negated = {"sans", "zonder", "without", "pas", "geen"}.intersection(
                     words[max(0, index - 2):index])
-                if negated:
+                tail = words[index + len(plain(term).split()):]
+                if negated or (tail and tail[0] in {"non", "niet", "not", "separement", "separately"}):
                     continue
-                if WITH_SET.intersection(window) or source == "description":
+                # "Compatible avec dock" and "dock vendu séparément" do not
+                # promise an included accessory.
+                if set(window).intersection({"compatible", "compatibel", "kompatibel"}):
+                    continue
+                if len(tail) >= 2 and tail[0] in {"vendu", "vendue", "sold"} \
+                        and tail[1] in {"separement", "separately", "apart"}:
+                    continue
+                if WITH_SET.intersection(window) or (
+                        tail and tail[0] in {"inclus", "incluse", "fournie", "fourni",
+                                             "included", "inbegrepen"}):
                     found.append({"valeur": name, "preuves": [_evidence(text, hit[1], term, source)]})
                     break
     return found
@@ -190,12 +249,15 @@ def listing_type(title, description="", state=INCONNU, qty=1):
         if hit:
             return BOITE_VIDE, _evidence(text, hit[1], hit[0], source)
     title_plain = plain(title)
+    if accessory_subject(title):
+        return ACCESSOIRE, {"extrait": title_plain[:60], "source": "titre"}
+    for source, text in _sources(title, description):
+        absence = _find(text, ABSENT_PRODUCT)
+        if absence and any(_find(text, (part,)) for part in ACCESSORY_START):
+            return ACCESSOIRE, _evidence(text, absence[1], absence[0], source)
     if state == HS:
         return POUR_PIECES, None
-    for start in ACCESSORY_START:
-        if title_plain.startswith(plain(start) + " ") or title_plain == plain(start):
-            return ACCESSOIRE, {"extrait": title_plain[:60], "source": "titre"}
-    if qty > 1:
+    if qty is None or qty > 1:
         return LOT, {"extrait": title_plain[:60], "source": "titre"}
     for source, text in _sources(title, description):
         hit = _find(text, ALONE)
@@ -211,6 +273,8 @@ def analyse(title, description="", vinted_condition=None, nb_photos=None,
     state, state_evidence, doubts = functioning(title, description)
     qty, qty_evidence = quantity(title)
     kind, kind_evidence = listing_type(title, description, state, qty)
+    if kind == LOT and qty is None:
+        doubts.append("Lot annoncé sans quantité précise : vérifier son contenu.")
     included = accessories(title, description)
 
     condition = plain(vinted_condition)

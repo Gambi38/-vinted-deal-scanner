@@ -66,7 +66,7 @@ def parse_item_page(page, http_status=200):
         "statut": parse_item_status(page, http_status), "titre": None, "description": None,
         "marque": None, "prix": None, "etat": None, "etat_schema": None,
         "ajoute": None, "photos": [], "nb_photos": 0, "categorie_id": None,
-        "note_vendeur": None, "disponible": None, "age_heures": None,
+        "note_vendeur": None, "disponible": None, "age_heures": None, "plateforme": None,
     }
     if http_status != 200 or not page:
         return details
@@ -111,4 +111,11 @@ def parse_item_page(page, http_status=200):
         details["description"] = _flight_value(
             page, r'\\"data\\":\{\\"description\\":\\"((?:[^"\\]|\\\\.)*?)\\"')
     details["age_heures"] = relative_age_hours(details["ajoute"])
+    # Jeux vidéo : la plateforme choisie par le vendeur (relevé le 21/12/2026).
+    platform = re.search(
+        r'data-testid="item-attributes-video_game_platform-link"[^>]*>([^<]+)<', page)
+    if platform is None:
+        platform = re.search(
+            r'\\"code\\":\\"video_game_platform\\".*?\\"value\\":\\"((?:[^"\\]|\\\\.)*?)\\"', page)
+    details["plateforme"] = html_lib.unescape(platform.group(1)).strip() if platform else None
     return details

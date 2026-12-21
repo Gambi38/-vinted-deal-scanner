@@ -230,7 +230,13 @@ class WebCatalog:
             self.context = await self.browser.new_context(locale='fr-BE')
         except Exception as exc:
             await self.__aexit__(None, None, None)
-            raise CatalogUnavailable('Chromium ne démarre pas. Vérifier son installation dans le workflow.') from exc
+            detail = str(exc).casefold()
+            if "executable doesn't exist" in detail or "executable does not exist" in detail:
+                raise CatalogUnavailable(
+                    "Chromium Playwright absent : exécuter python -m playwright install chromium "
+                    "avec le Python du bot."
+                ) from exc
+            raise CatalogUnavailable("Chromium Playwright ne démarre pas ; lance le test local du navigateur.") from exc
         return self
 
     async def __aexit__(self, *args):

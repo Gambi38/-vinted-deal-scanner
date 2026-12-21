@@ -1,5 +1,6 @@
 import asyncio
 import io
+import importlib.util
 import unittest
 from unittest.mock import AsyncMock, patch
 
@@ -41,6 +42,7 @@ class PhotoConditionTests(unittest.TestCase):
         result = analyzer.analyze_bytes(b"x" * 100_001)
         self.assertEqual(result["status"], "invalid")
 
+    @unittest.skipUnless(importlib.util.find_spec("numpy"), "NumPy est optionnel, utilisé par ONNX uniquement")
     def test_onnx_result_is_used_only_with_loaded_model(self):
         class Input:
             name = "input"

@@ -1,0 +1,6 @@
+# OCR local (optionnel) Windows 10/11, Python 3.13 x64.
+# Aucun service cloud. Installer au moins une langue OCR dans Windows.
+winrt-Windows.Media.Ocr==4!10.0.28000.3231
+winrt-Windows.Graphics.Imaging==4!10.0.28000.3231
+winrt-Windows.Storage.Streams==4!10.0.28000.3231
+winrt-Windows.Globalization==4!10.0.28000.3231

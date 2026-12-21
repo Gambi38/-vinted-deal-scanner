@@ -31,6 +31,7 @@ from pathlib import Path
 from aiohttp import web
 
 from velocity import SalesVelocity
+from history_review import reclassify_legacy_row
 
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = Path(os.getenv("VINTED_DATA_DIR", str(ROOT / "runtime_data"))).expanduser()
@@ -39,6 +40,7 @@ HISTORY_PATH = ROOT / "historique_annonces.jsonl"
 CONFIG_PATH = ROOT / "config.json"
 RESULT_MARKER = "@@RESULT@@"
 MAX_LOG_LINES = 800
+BLOCKED_RETRY_SECONDS = 3600     # après un refus HTTP 403 de Vinted
 
 
 # ------------------------------------------------------------------ lecture
@@ -98,6 +100,7 @@ def read_alerts(limit=150):
             "resale": _number(row.get("resale_low")),
             "score": _number(row.get("opportunity_score")),
             "type": row.get("product_type", ""),
+            "category": row.get("category", ""),
             "product": row.get("model", ""),
             "zone": row.get("price_zone", ""),
             "age": _number(row.get("age_minutes")),
@@ -154,6 +157,7 @@ def read_leads(limit=300):
             "cost": _number(row.get("total_buy_est")), "margin": _number(row.get("margin_low")),
             "roi": _number(row.get("roi_low")), "resale": _number(row.get("resale_low")),
             "score": _number(row.get("opportunity_score")), "type": row.get("product_type", ""),
+            "category": row.get("category", ""),
             "product": row.get("model", ""), "zone": row.get("price_zone", ""),
             "age": _number(row.get("age_minutes")), "risk": row.get("risk", ""),
             "reason": row.get("reason", ""),
@@ -209,39 +213,59 @@ def read_repairs(limit=200):
     try:
         lines = path.read_text(encoding="utf-8").splitlines()[-limit:]
     except OSError:
-        return []
+        lines = []
+    from repair_intake import saved
+    from repair_investigation import investigate_repair
+    lines.extend(saved(DATA_DIR, limit))
     rows = []
     for line in lines:
         try:
             row = json.loads(line)
         except ValueError:
             continue
+        if not isinstance(row, dict):
+            continue
+        evidence = row.get("enquete")
+        if not isinstance(evidence, dict):
+            evidence = investigate_repair(row.get("title"), row.get("description"))
         rows.append({
-            "source": "repair",
+            "source": "resale_intake" if row.get("intent") == "resale" else "repair",
+            "manual": bool(row.get("manuel")),
+            "price_type": row.get("price_type") or ("minimum" if "offre minimale" in
+                                                     str(row.get("title", "")).casefold() else "asking"),
             "id": str(row.get("id", "")),
             "time": row.get("time", ""),
             "title": row.get("title", ""),
             "url": row.get("url", ""),
             "image": row.get("image", ""),
             "price": _number(row.get("prix")),
-            "cost": None,
+            "cost": round(sum(_number(row[k]) for k in ("prix", "pieces", "frais")), 2)
+                    if all(_number(row.get(k)) is not None for k in ("prix", "pieces", "frais")) else None,
             "margin": _number(row.get("marge")),
             "roi": None,
             "resale": _number(row.get("revente")),
             "score": None,
-            "type": "REPARATION",
+            "type": "FONCTIONNEL DÉCLARÉ" if row.get("intent") == "resale" else "REPARATION",
             "product": row.get("modele", ""),
             "zone": row.get("statut", ""),
             "age": _number(row.get("age_minutes")),
+            "age_source": row.get("age_source"),
             "risk": "manque : " + ", ".join(row.get("manque") or []) if row.get("manque") else "",
             "reason": "panne : " + ", ".join(row.get("pannes") or []) if row.get("pannes") else "",
             "max_offer": row.get("plafond"),
             "parts": _number(row.get("pieces")),
             "fees": _number(row.get("frais")),
-            "repair_status": row.get("statut", ""),
+            "repair_status": "" if row.get("intent") == "resale" else row.get("statut", ""),
+            "family": row.get("famille") or ("" if row.get("manuel") else "console"),
+            "verification": row.get("verification", ""),
+            "repair_discovery": bool(row.get("decouverte")),
+            "repair_availability": row.get("disponibilite"),
+            "repair_detail_read": bool(row.get("description_lue")),
+            "repair_evidence": evidence,
+            "marge_min": _number(row.get("marge_min")),
             "fast_rate": None, "fast_samples": None, "fast_price": None,
         })
-    rows.reverse()
+    rows.sort(key=lambda x: x["time"], reverse=True)
     # Une annonce revue plusieurs fois : on garde la plus récente évaluation.
     unique = {}
     for row in rows:
@@ -276,8 +300,11 @@ def read_discoveries(limit=150):
             "type": "DECOUVERTE", "product": row.get("recherche", ""),
             "zone": "DECOUVERTE", "age": _number(row.get("age_minutes")),
             "risk": "Non validé : aucun prix de revente vérifié pour ce produit",
-            "reason": (f"{row.get('comparables')} annonces semblables, médiane "
-                       f"{_number(row.get('mediane')) or 0:.0f} € — ex. {examples}"),
+            "reason": (f"{row.get('comparables', '?')} prix demandés comparables, médiane "
+                       f"{_number(row.get('mediane')) or 0:.0f} €"
+                       + (f" · repère bas : {float(row['competitive_ask']):.0f} €" if _number(row.get("competitive_ask")) is not None else "")
+                       + (f" · {int(row['distinct_sellers'])} vendeurs identifiés" if _number(row.get("distinct_sellers")) else "")
+                       + (f" · ex. {examples}" if examples else "")),
             "ratio": _number(row.get("ratio")), "comparables": row.get("comparables"),
             "median": _number(row.get("mediane")),
             "fast_rate": None, "fast_samples": None, "fast_price": None, "max_offer": None,
@@ -314,6 +341,16 @@ def base_url():
     return os.getenv("VINTED_BASE_URL") or cfg.get("base_url") or "https://www.vinted.be"
 
 
+def config_seconds(key, default):
+    """Pause réglée dans config.json (mode discret : 600 s pour le scanner,
+    1800 s pour « À réparer »), sinon la valeur par défaut."""
+    try:
+        value = json.loads(CONFIG_PATH.read_text(encoding="utf-8")).get(key)
+        return float(value) if value else float(default)
+    except (OSError, ValueError, TypeError):
+        return float(default)
+
+
 # ------------------------------------------------------------------ processus
 
 class Job:
@@ -331,6 +368,7 @@ class Job:
         self.result = None
         self.runs = 0
         self.failures = 0
+        self.blocked_since = None
         self.stopping = False
         self.proc: asyncio.subprocess.Process | None = None
 
@@ -344,7 +382,12 @@ class Job:
             "running": self.ended is None, "started": self.started,
             "ended": self.ended, "returncode": self.returncode,
             "runs": self.runs, "repeat": self.repeat, "result": self.result,
+            "blocked_since": self.blocked_since,
             "last_line": self.lines[-1][1] if self.lines else "",
+            "browser_failed": any(("chromium" in line.casefold()
+                                   and ("absent" in line.casefold() or "ne démarre pas" in line.casefold()))
+                                  for _, line in self.lines)
+                and not any("Cycle |" in line or "Santé WEB" in line for _, line in self.lines),
         }
 
 
@@ -370,6 +413,7 @@ class JobManager:
         try:
             while True:
                 job.runs += 1
+                run_started_line = job.line_no
                 job.log(f"▶ lancement {job.runs} : {' '.join(job.argv[1:])}")
                 job.proc = await asyncio.create_subprocess_exec(
                     *job.argv, cwd=str(ROOT), env=env,
@@ -393,8 +437,18 @@ class JobManager:
                 # attend de plus en plus longtemps : 2×, 4×… jusqu'à 15 min.
                 job.failures = job.failures + 1 if job.returncode else 0
                 wait = min(900.0, job.pause * (2 ** job.failures))
-                job.log(f"… relance dans {wait:.0f} s"
-                        + (" (Vinted a freiné, pause allongée)" if job.failures else ""))
+                blocked = job.returncode and any(
+                    "HTTP 403" in text for n, text in job.lines if n > run_started_line)
+                job.blocked_since = (job.blocked_since or time.time()) if blocked else None
+                if blocked:
+                    # 403 = refus de la protection anti-robot de Vinted, pas un
+                    # simple freinage : réessayer souvent prolonge le blocage.
+                    wait = BLOCKED_RETRY_SECONDS
+                    job.log(f"… Vinted refuse l'accès (HTTP 403) : nouvel essai dans "
+                            f"{wait // 60:.0f} min, sans contournement.")
+                else:
+                    job.log(f"… relance dans {wait:.0f} s"
+                            + (" (Vinted a freiné, pause allongée)" if job.failures else ""))
                 for _ in range(int(wait)):
                     if job.stopping:
                         break
@@ -444,7 +498,7 @@ def build_command(kind, params):
     python = [sys.executable, "-u"]
     if kind == "scan":
         repeat = bool(params.get("loop"))
-        pause = _positive(params, "pause", 15, 3600, 60)
+        pause = _positive(params, "pause", 15, 3600, config_seconds("scan_pause_seconds", 60))
         return ("Scanner général" + (" (continu)" if repeat else ""),
                 python + ["vinted_api_light.py"], repeat, pause)
 
@@ -459,9 +513,30 @@ def build_command(kind, params):
                 False, 0)
 
     if kind == "repair":
+        import repair_mode as rm
         argv = python + ["repair_scanner.py"]
+        family = params.get("family")
+        if params.get("known_only") is True:
+            argv += ["--known-only"]
+        if family not in (None, ""):
+            if family not in rm.FAMILIES:
+                raise web.HTTPBadRequest(text="Famille de réparation inconnue")
+            argv += ["--family", family]
+        limits = {
+            "min_price": _positive(params, "min_price", 0, 10000),
+            "max_price": _positive(params, "max_price", 0.01, 10000),
+            "min_margin": _positive(params, "min_margin", 0, 10000),
+        }
+        if (limits["min_price"] is not None and limits["max_price"] is not None
+                and limits["min_price"] > limits["max_price"]):
+            raise web.HTTPBadRequest(text="Le prix minimum dépasse le prix maximum")
+        for key, value in limits.items():
+            if value is not None:
+                argv += ["--" + key.replace("_", "-"), f"{value:g}"]
         if params.get("loop"):
-            argv += ["--interval", f"{_positive(params, 'interval', 60, 3600, 300):g}"]
+            interval = _positive(params, "interval", 60, 7200,
+                                 config_seconds("repair_pause_seconds", 300))
+            argv += ["--interval", f"{interval:g}"]
             return ("À réparer (continu)", argv, False, 0)
         return ("À réparer (un passage)", argv + ["--once"], False, 0)
 
@@ -576,13 +651,21 @@ async def page(_request):
     return web.FileResponse(UI_PATH, headers={"Cache-Control": "no-store"})
 
 
+def read_repair_pass():
+    try:
+        row = json.loads((DATA_DIR / "reparations_dernier_passage.json").read_text(encoding="utf-8"))
+        return row if isinstance(row, dict) and row.get("kind") == "repair_pass" else None
+    except (OSError, ValueError):
+        return None
+
+
 async def overview(request):
     manager: JobManager = request.app["jobs"]
     finds_paths = sorted(DATA_DIR.glob("trouvailles_*.jsonl"))
     speed_paths = sorted(DATA_DIR.glob("vitesse_*.json"))
     alerts = cached_by_mtime("alerts", [DATA_DIR / "alertes.csv"], read_alerts)
     finds = cached_by_mtime("finds", finds_paths, read_finds)
-    repairs = cached_by_mtime("repairs", [DATA_DIR / "reparations.jsonl"], read_repairs)
+    repairs = cached_by_mtime("repairs", [DATA_DIR / "reparations.jsonl", DATA_DIR / "reparations_manuelles.sqlite3"], read_repairs)
     discoveries = cached_by_mtime("discoveries", [DATA_DIR / "decouvertes.jsonl"],
                                   read_discoveries)
     leads = cached_by_mtime("leads", [DATA_DIR / "pistes.jsonl"], read_leads)
@@ -590,17 +673,31 @@ async def overview(request):
     model = cached_by_mtime("model", [learning.MODEL_PATH], learning.load_active_model)
     decided = cached_by_mtime("decided", [learning.DECISIONS_PATH, learning.PURCHASES_PATH],
                               _decided_ids)
+    # On corrige l'affichage sans réécrire les historiques ni muter le cache.
+    alerts = [reclassify_legacy_row(row) for row in alerts]
+    leads = [reclassify_legacy_row(row) for row in leads]
+    finds, repairs, discoveries = [[dict(row) for row in rows] for rows in (finds, repairs, discoveries)]
     for row in (*alerts, *finds, *repairs, *discoveries, *leads):
-        # Tri appris : seulement s'il a battu le tri actuel au banc d'essai.
-        row["learned"] = round(model.score(row), 4) if model else None
+        if row.get("history_review"):
+            proof = row["history_review"]
+            row["product"] = ", ".join(proof["observed_platforms"]) or "Plateforme non identifiée"
+        # Une cote apprise ne peut pas réhabiliter un modèle incertain.
+        row["learned"] = round(model.score(row), 4) if model and not row.get("history_review") else None
         row["decision"] = decided.get(row["id"])
     return web.json_response({
         "alerts": alerts,
         "finds": finds,
-        "repairs": repairs,
+        "repairs": [r for r in repairs if r["source"] == "repair"],
+        "resale_candidates": [r for r in repairs if r["source"] == "resale_intake"],
         "discoveries": discoveries,
         "leads": leads,
         "learned_sort": bool(model),
+        "new_tools": True,
+        "manual_repair": True,
+        "marketplace_import": True,
+        "open_repair": True,
+        "repair_last_pass": cached_by_mtime("repair_pass", [DATA_DIR / "reparations_dernier_passage.json"], read_repair_pass),
+        "review_only": bool(request.app.get("review_only")),
         "speed": cached_by_mtime("speed", speed_paths, read_speed),
         "jobs": [job.to_dict() for job in sorted(
             manager.jobs.values(), key=lambda j: j.started, reverse=True)],
@@ -645,7 +742,10 @@ def clean_repair_catalog(data):
     if "age_max_heures" in (data.get("regles") or {}):
         rules["age_max_heures"] = _money(data["regles"]["age_max_heures"], high=720) or 72
     models = []
-    for raw in (data.get("modeles") or [])[:40]:
+    raw_models = data.get("modeles") or []
+    if not isinstance(raw_models, list) or len(raw_models) > 100:
+        raise web.HTTPBadRequest(text="Le catalogue doit contenir 100 modèles au maximum")
+    for raw in raw_models:
         if not isinstance(raw, dict):
             continue
         name = " ".join(str(raw.get("nom", "")).split())[:80]
@@ -659,13 +759,22 @@ def clean_repair_catalog(data):
             if fault_name and words:
                 faults.append({"nom": fault_name, "mots": words,
                                "composants": _words(fault.get("composants")),
-                               "piece": _money(fault.get("piece"))})
+                               "piece": _money(fault.get("piece")),
+                               **({"piece_disponible": fault["piece_disponible"]}
+                                  if isinstance(fault.get("piece_disponible"), bool) else {})})
         model = {
             "nom": name, "actif": bool(raw.get("actif", True)),
             "variantes": variants, "exclure": _words(raw.get("exclure")),
             "revente_prudente": _money(raw.get("revente_prudente")),
             "pannes": faults,
         }
+        family = raw.get("famille", "console")
+        if family not in rm.FAMILIES:
+            raise web.HTTPBadRequest(text="Famille de réparation inconnue")
+        if "famille" in raw:
+            model["famille"] = family
+        if raw.get("verification"):
+            model["verification"] = " ".join(str(raw["verification"]).split())[:350]
         searches = _words(raw.get("recherches"), limit=8)
         if searches:
             model["recherches"] = searches
@@ -706,7 +815,276 @@ async def mobile_link(request):
     })
 
 
+async def sold_comparable_save(request):
+    from sold_comparables import add_observation
+    try:
+        observation = await request.json()
+        if not isinstance(observation, dict):
+            raise ValueError("Format invalide")
+        return web.json_response(await asyncio.to_thread(add_observation, DATA_DIR, observation))
+    except (ValueError, TypeError) as exc:
+        raise web.HTTPBadRequest(text=str(exc)) from None
+
+
+async def sold_comparable_estimate(request):
+    from sold_comparables import estimate_resale
+    try:
+        data = await request.json()
+        if not isinstance(data, dict) or not isinstance(data.get("identity"), dict):
+            raise ValueError("Identité du produit requise")
+        if data.get("costs_eur") in (None, "") or data.get("desired_margin_eur") in (None, ""):
+            raise ValueError("Indique les frais hors achat et la marge souhaitée")
+        costs = _money(data["costs_eur"], high=10000)
+        margin = _money(data["desired_margin_eur"], high=10000)
+        acquisition_budget = None
+        if data.get("mode") == "repair":
+            import repair_mode
+            rules = repair_mode.load_catalog()["regles"]
+            margin = max(margin, float(rules["marge_min"]))
+            acquisition_budget = float(rules["achat_max"])
+        resale_row = None
+        if data.get("mode") == "resale_intake":
+            candidate_id = data.get("id")
+            resale_row = next((r for r in read_repairs(limit=500)
+                               if r["id"] == candidate_id and r["source"] == "resale_intake"), None)
+            if resale_row is None:
+                raise ValueError("Piste à comparer introuvable.")
+            if data["identity"].get("condition") != "working":
+                raise ValueError("Compare à des appareils fonctionnels du même modèle et état.")
+            if resale_row["price_type"] == "minimum":
+                raise ValueError("Offre minimale : renseigne un prix ferme avant de juger la décote.")
+            from repair_mode import load_catalog
+            rules = load_catalog()["regles"]
+            margin = max(100.0, margin, float(rules["marge_min"]))
+        result = await asyncio.to_thread(
+            estimate_resale, DATA_DIR, data["identity"], data.get("marketplace"), data.get("country"),
+            costs_eur=costs, desired_margin_eur=margin,
+        )
+        result["effective_margin_eur"] = margin
+        if acquisition_budget is not None:
+            result["max_purchase_eur"] = None
+            result["acquisition_budget_eur"] = acquisition_budget
+        if resale_row is not None:
+            price = resale_row["price"]
+            usual = result["usual_sold_price_eur"]
+            sale = result["conservative_resale_eur"]
+            ceiling = result["max_purchase_eur"]
+            cap = min(300.0, float(rules["achat_max"]))
+            result.update(
+                reference_status="confirmed_sales" if usual is not None else "insufficient_data",
+                discount_eur=round(usual - price, 2) if usual is not None else None,
+                discount_pct=round(100 * (usual - price) / usual, 1) if usual else None,
+                estimated_margin_eur=round(sale - price - costs, 2) if sale is not None else None,
+                max_purchase_eur=min(ceiling, cap) if ceiling is not None else None,
+            )
+        return web.json_response(result)
+    except (ValueError, TypeError) as exc:
+        raise web.HTTPBadRequest(text=str(exc)) from None
+
+
+def _repair_economics(data):
+    from repair_economics import evaluate_economics
+    from sold_comparables import confirmed_working_sales
+    from repair_mode import load_catalog
+
+    if not isinstance(data, dict) or not isinstance(data.get("identity"), dict):
+        raise ValueError("Identité du produit requise.")
+    candidate_id = data.get("id")
+    if not isinstance(candidate_id, str) or not candidate_id or len(candidate_id) > 160:
+        raise ValueError("Annonce requise.")
+    row = next((r for r in read_repairs(limit=500) if r["id"] == candidate_id and r["source"] == "repair"), None)
+    if row is None:
+        raise ValueError("Annonce introuvable. Analyse et enregistre d'abord cette piste dans À réparer.")
+
+    identity = {**data["identity"], "condition": "working"}
+    model = identity.get("model")
+    sales = confirmed_working_sales(DATA_DIR, identity, data.get("marketplace"), data.get("country"))
+    rules = load_catalog()["regles"]
+    money_keys = ("inbound_shipping", "buyer_protection", "resale_fees", "labor", "reserves")
+    costs = {key: _money(data.get(key), high=10000) for key in money_keys}
+
+    def proof(key):
+        value = data.get(key)
+        if not isinstance(value, str) or len(value) > 2000:
+            return ""
+        return " ".join(value.split())
+
+    issues = []
+    if not proof("model_evidence"):
+        issues.append("Confirmer le modèle et la variante (étiquette ou photo).")
+    if not proof("diagnosis_evidence"):
+        issues.append("Confirmer la panne et les fonctions testées avant de chiffrer.")
+    if data.get("listing_confirmed") is not True:
+        issues.append("Revérifier le prix et la disponibilité de l'annonce.")
+    if row.get("price_type") == "minimum":
+        issues.append("Offre minimale et non prix ferme : aucun verdict d'achat à ce prix.")
+    evidence = row.get("repair_evidence") or {}
+    risks = {r.get("code") for r in (evidence.get("risks") or []) if isinstance(r, dict)}
+    for code, label in {
+        "lock": "verrouillage signalé",
+        "battery_swollen": "batterie gonflée",
+        "water": "liquide ou oxydation",
+        "contradiction": "déclarations contradictoires",
+        "lot": "lot non comparable à une unité",
+    }.items():
+        if code in risks:
+            issues.append(label)
+    if evidence.get("safety_blocked") and not risks.intersection({"battery_swollen", "water"}):
+        issues.append("Risque matériel de sécurité non résolu.")
+    if row.get("repair_availability") in {"sold", "reserved", "removed", "unavailable", "vendue", "reservee", "retiree"}:
+        issues.append("Annonce signalée non disponible.")
+
+    part_rows, quote = (), None
+    kind = data.get("repair_kind")
+    source = proof("repair_reference")
+    details = proof("repair_evidence")
+    repair_cost = _money(data.get("repair_cost"), high=10000)
+    if kind in {"part", "quote"}:
+        if not source or not details or repair_cost is None:
+            issues.append("Indiquer la référence, la preuve et le coût complet de la solution.")
+        proof_row = {"exact_model": model, "delivered_cost": repair_cost,
+                     "evidence": (source + " — " + details) if source and details else ""}
+        if kind == "part":
+            part_rows = ({**proof_row, "exact_compatibility": data.get("compatible") is True,
+                          "deliverable": data.get("deliverable") is True},)
+        else:
+            quote = {**proof_row, "parts_not_needed": data.get("compatible") is True,
+                     "labor_included": data.get("deliverable") is True}
+
+    return evaluate_economics(exact_model=model, asking_price=row["price"], parts=part_rows,
+                              part_free_quote=quote, verified_sales=sales,
+                              min_margin=rules["marge_min"], max_purchase=rules["achat_max"],
+                              blocking_risks=issues, **costs)
+
+
+async def repair_economics(request):
+    try:
+        data = await request.json()
+        return web.json_response(await asyncio.to_thread(_repair_economics, data))
+    except (ValueError, TypeError) as exc:
+        raise web.HTTPBadRequest(text=str(exc)) from None
+
+
+async def rank_benchmark_template(_request):
+    from qa_offline.rank_benchmark import template_csv
+    return web.Response(text=template_csv(), content_type="text/csv", charset="utf-8",
+                        headers={"Content-Disposition": 'attachment; filename="radar-benchmark.csv"'})
+
+
+async def rank_benchmark_run(request):
+    from qa_offline.rank_benchmark import evaluate_csv
+    limit = 256_000
+    if request.content_length is not None and request.content_length > limit:
+        raise web.HTTPRequestEntityTooLarge(max_size=limit, actual_size=request.content_length)
+    try:
+        data = await request.json()
+        if not isinstance(data, dict) or not isinstance(data.get("csv"), str):
+            raise ValueError("Un CSV annoté est requis")
+        if len(data["csv"].encode("utf-8")) > limit - 2000:
+            raise ValueError("CSV trop volumineux")
+        minimum = _money(data.get("margin_min"), high=10000)
+        return web.json_response(await asyncio.to_thread(
+            evaluate_csv, data["csv"], cutoff=data.get("cutoff") or None,
+            margin_min=100 if minimum is None else minimum,
+            synthetic=data.get("synthetic") is True,
+        ))
+    except (ValueError, TypeError) as exc:
+        raise web.HTTPBadRequest(text=str(exc)) from None
+
+
+async def manual_repair(request):
+    from repair_intake import candidate, store
+    import repair_mode
+    try:
+        data = await request.json()
+        row = candidate(data, repair_mode.load_catalog())
+        if data.get("save") is True:
+            await asyncio.to_thread(store, DATA_DIR, row)
+        return web.json_response({"saved": data.get("save") is True, "repair": row})
+    except (ValueError, TypeError) as exc:
+        raise web.HTTPBadRequest(text=str(exc)) from None
+
+
+async def import_repair_listings(request):
+    from repair_intake import batch_candidate, store_many
+    from repair_mode import load_catalog
+    try:
+        if request.content_length is not None and request.content_length > 150_000:
+            raise ValueError("Import trop volumineux.")
+        body = await request.read()
+        if len(body) > 150_000:
+            raise ValueError("Import trop volumineux.")
+        data = json.loads(body)
+        if not isinstance(data, dict) or not isinstance(data.get("rows"), list):
+            raise ValueError("Liste d'annonces requise.")
+        mode = data.get("mode", "repair")
+        if mode not in {"repair", "resale"}:
+            raise ValueError("Choisis un mode d’import.")
+        result = await asyncio.to_thread(batch_candidate, data["rows"], load_catalog(), mode=mode)
+        accepted = [{"line": a["index"] + 1, "repair": a["candidate"]} for a in result["accepted"]]
+        rejected = [{"line": a["index"] + 1, "reason": a["error"]} for a in result["errors"]]
+        saved_count = (await asyncio.to_thread(store_many, DATA_DIR, [a["repair"] for a in accepted])
+                       if data.get("save") is True and accepted else 0)
+        return web.json_response({"accepted": accepted, "rejected": rejected, "saved": saved_count})
+    except (ValueError, TypeError) as exc:
+        raise web.HTTPBadRequest(text=str(exc)) from None
+
+
+async def local_browser_check(request):
+    """Utilise exactement le lecteur du scanner, mais uniquement sur une page locale."""
+    from web_catalog import CatalogUnavailable, WebCatalog
+
+    async def probe():
+        async with WebCatalog("https://www.vinted.be", {}) as reader:
+            await reader.context.route("**/*", lambda route: route.abort())
+            fixture = await reader.context.new_page()
+            await fixture.goto("about:blank")
+            await fixture.set_content("<main>MBK contrôle local</main>")
+            text = await fixture.locator("main").text_content()
+            return text == "MBK contrôle local"
+
+    lock = request.app["browser_check_lock"]
+    if lock.locked():
+        raise web.HTTPTooManyRequests(text="Test du navigateur déjà en cours")
+    async with lock:
+        try:
+            ok = await asyncio.wait_for(probe(), timeout=12)
+        except CatalogUnavailable as exc:
+            return web.json_response({"ok": False, "reason": str(exc), "network_used": False})
+        except (TimeoutError, RuntimeError):
+            return web.json_response({"ok": False, "reason": "Le test local n'a pas terminé.", "network_used": False})
+    return web.json_response({"ok": ok, "network_used": False})
+
+
+async def check_photo(request):
+    """Test local : aucun fichier conservé, aucun appel réseau."""
+    from photo_condition import PhotoConditionAnalyzer
+
+    limit = 5_000_000
+    if request.content_type not in {"image/jpeg", "image/png", "image/webp", "application/octet-stream"}:
+        raise web.HTTPUnsupportedMediaType(text="Choisis une image JPEG, PNG ou WebP")
+    if request.content_length is not None and request.content_length > limit:
+        raise web.HTTPRequestEntityTooLarge(max_size=limit, actual_size=request.content_length)
+    lock = request.app["photo_check_lock"]
+    if lock.locked():
+        raise web.HTTPTooManyRequests(text="Une photo est déjà en cours d’analyse")
+    async with lock:
+        raw = bytearray()
+        async for part in request.content.iter_chunked(64 * 1024):
+            if len(raw) + len(part) > limit:
+                raise web.HTTPRequestEntityTooLarge(max_size=limit, actual_size=len(raw) + len(part))
+            raw.extend(part)
+        result = await asyncio.to_thread(PhotoConditionAnalyzer(max_download_bytes=limit).analyze_bytes, bytes(raw))
+        if request.query.get("vision") == "1" and result.get("status") != "invalid":
+            from photo_semantic import analyze_photo
+            model = os.getenv("MBK_VISION_MODEL", "qwen2.5-vl-3b-instruct")
+            result["vision"] = await asyncio.to_thread(analyze_photo, bytes(raw), model=model)
+    return web.json_response(result)
+
+
 async def start_job(request):
+    if request.app.get("review_only"):
+        raise web.HTTPConflict(text="Ce tableau est réservé à la vérification. Gère le scanner depuis le tableau principal.")
     try:
         params = await request.json()
     except ValueError:
@@ -885,13 +1263,21 @@ async def feedback(request):
     return web.json_response({"saved": True})
 
 
-def create_app(token=None):
+def create_app(token=None, *, review_only=False, autostart=False):
     middlewares = [same_origin_only]
     if token:
         middlewares.insert(0, make_token_guard(token))
     app = web.Application(middlewares=middlewares)
     app["jobs"] = JobManager()
     app["token"] = token
+    app["review_only"] = review_only
+    if autostart and not review_only:
+        # Le 18/12/2026, un refus de Vinted (HTTP 403) a arrêté le scanner et
+        # rien ne l'a relancé pendant 3 jours. Lancé ici en continu, il repart
+        # tout seul après chaque échec (pause doublée jusqu'à 15 min).
+        async def start_scanner(app):
+            app["jobs"].start("scan", {"loop": True})    # pause : config.json
+        app.on_startup.append(start_scanner)
     app.router.add_get("/api/mobile", mobile_link)
     app.router.add_post("/api/decision", decision)
     app.router.add_post("/api/purchase", purchase)
@@ -899,9 +1285,20 @@ def create_app(token=None):
     app.router.add_post("/api/learning/train", learning_train)
     app.router.add_get("/api/missed", missed_list)
     app.router.add_get("/api/repairs/catalog", repair_catalog_get)
+    app.router.add_post("/api/repairs/manual", manual_repair)
+    app.router.add_post("/api/repairs/import", import_repair_listings)
+    app.router.add_post("/api/repairs/economics", repair_economics)
     app.router.add_post("/api/repairs/catalog", repair_catalog_put)
     app.router.add_get("/", page)
     app.router.add_get("/api/overview", overview)
+    app["photo_check_lock"] = asyncio.Lock()
+    app["browser_check_lock"] = asyncio.Lock()
+    app.router.add_post("/api/check/browser", local_browser_check)
+    app.router.add_post("/api/photo/check", check_photo)
+    app.router.add_post("/api/sold-comparables", sold_comparable_save)
+    app.router.add_post("/api/sold-comparables/estimate", sold_comparable_estimate)
+    app.router.add_get("/api/rank-benchmark/template.csv", rank_benchmark_template)
+    app.router.add_post("/api/rank-benchmark", rank_benchmark_run)
     app.router.add_post("/api/jobs", start_job)
     app.router.add_get("/api/jobs/{job_id}", job_log)
     app.router.add_post("/api/jobs/{job_id}/stop", stop_job)
@@ -918,8 +1315,11 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Interface locale du bot Vinted")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--review-only", action="store_true", help="Désactive le lancement de tâches scanner")
     parser.add_argument("--mobile", action="store_true",
                         help="Accessible aussi depuis l'iPhone/iPad sur le même Wi-Fi")
+    parser.add_argument("--autostart", action="store_true",
+                        help="Lance le scanner en continu dès l'ouverture, avec reprise automatique")
     args = parser.parse_args(argv)
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     url = f"http://127.0.0.1:{args.port}"
@@ -935,7 +1335,10 @@ def main(argv=None):
         print("Si Windows demande l'accès réseau, autorise « Réseaux privés ».\n", flush=True)
     if not args.no_browser:
         webbrowser.open(url)
-    web.run_app(create_app(token), host=host, port=args.port, print=None)
+    if args.autostart and not args.review_only:
+        print("Scanner lancé en continu : il repart tout seul après un refus de Vinted.\n", flush=True)
+    web.run_app(create_app(token, review_only=args.review_only, autostart=args.autostart),
+                host=host, port=args.port, print=None)
 
 
 if __name__ == "__main__":

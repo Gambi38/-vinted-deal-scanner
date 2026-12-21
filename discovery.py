@@ -19,6 +19,7 @@ recherches hors liste, en priorité celles que le radar connaît le moins.
 from __future__ import annotations
 
 import json
+import math
 import re
 import statistics
 import time
@@ -64,6 +65,53 @@ def informative_tokens(title) -> frozenset[str]:
     return frozenset(token for token in plain(title).split() if keep(token))
 
 
+
+# Discard copy that does not change model identity, but never erase storage,
+# generation or pack-size distinctions. Keep the public tokenizer compatible.
+_IDENTITY_FILLER = frozenset("""
+appareil photo camera fototoestel boitier body sans lens objectif objectief
+console noir noire zwart blanc blanche wit gris grijs silver argent tbe
+fonctionne fonctionneert fonctionne bon bonetat werkend propre original
+complet complete volledig sangle draagriem pouces inch go gb to tb
+""".split())
+_VARIANTS = frozenset("""
+base slim pro max mini plus lite oled digital disc edition ultra standard
+bundle pack kit seul seule only premium fe ti se
+""".split())
+_ACTIVE_STATUSES = frozenset({"", "active", "available", "disponible", "in stock", "en ligne"})
+
+
+def _identity(title):
+    value = plain(title)
+    value = re.sub(r"\b([a-z]) (\d{3,5})\b", r"\1\2", value)
+    value = re.sub(r"\b([0-9]+)\s*(?:gb|go)\b", r"\1gb", value)
+    value = re.sub(r"\b([0-9]+)\s*(?:tb|to)\b", r"\1tb", value)
+    words = frozenset(value.split())
+    anchors = frozenset(t for t in words if any(c.isdigit() for c in t))
+    variants = (words & _VARIANTS) | frozenset(
+        m.group(0) for m in re.finditer(r"\b(?:(?:mark|mk|gen|series|serie|version) [a-z0-9]+|(?:xbox )?one [sx]|wii u|switch 2|sans objectif|zonder lens|without lens)\b", value)
+    )
+    tokens = words - STOPWORDS - _IDENTITY_FILLER - variants
+    tokens = frozenset(t for t in tokens if len(t) >= 2 or t.isdigit())
+    return tokens, anchors, variants
+
+
+def _positive_number(value):
+    try:
+        price = float(value)
+        return price if price > 0 and math.isfinite(price) else None
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _active(entry):
+    return plain(entry.get("status")) in _ACTIVE_STATUSES
+
+
+def _euro(entry):
+    return str(entry.get("currency") or "EUR").strip().upper() in {"EUR", "€"}
+
+
 def listing_kind(title) -> str:
     from listing_analysis import comparable_group
     return comparable_group(title).split("|", 1)[1]
@@ -95,6 +143,7 @@ class ComparableIndex:
             return
         for item_id, entry in (data.get("entries") or {}).items():
             if isinstance(entry, dict) and entry.get("tokens") and entry.get("price"):
+                entry["tokens"] = sorted(_identity(entry.get("title", ""))[0])
                 self._put(item_id, entry)
 
     def save(self, now=None):
@@ -123,49 +172,74 @@ class ComparableIndex:
         return len(self.entries)
 
     # ------------------------------------------------------------ données
-    def add(self, item_id, title, price, query="", now=None):
-        """Ajoute une annonce lue (seules les annonces du produit lui-même)."""
-        try:
-            price = float(price)
-        except (TypeError, ValueError):
+    def add(self, item_id, title, price, query="", now=None, *, seller_id=None,
+            status=None, currency=None):
+        """Store only usable EUR asking-price observations."""
+        if item_id is None or str(item_id).strip() == "":
             return
-        tokens = informative_tokens(title)
-        if price <= 0 or len(tokens) < 2 or not_the_product(title):
-            return
-        self._put(str(item_id), {
-            "tokens": sorted(tokens), "price": round(price, 2),
-            "title": str(title)[:90], "query": plain(query),
+        item_id = str(item_id)
+        price = _positive_number(price)
+        tokens, _, _ = _identity(title)
+        entry = {
+            "tokens": sorted(tokens), "price": round(price, 2) if price else None,
+            "title": str(title)[:180], "query": plain(query),
             "groupe": listing_kind(title),
             "at": float(now if now is not None else time.time()),
-        })
+            "seller": str(seller_id) if seller_id is not None else "",
+            "status": plain(status), "currency": currency or "EUR",
+        }
+        if not price or len(tokens) < 2 or not_the_product(title) or not _active(entry) or not _euro(entry):
+            old = self.entries.pop(item_id, None)
+            for token in old["tokens"] if old else ():
+                self._index.get(token, set()).discard(item_id)
+            return
+        if not entry["seller"] and item_id in self.entries:
+            entry["seller"] = self.entries[item_id].get("seller", "")
+        self._put(item_id, entry)
 
-    def comparables(self, item_id, title, limit=40):
-        """Annonces semblables : similarité de Jaccard sur les mots distinctifs."""
-        tokens = informative_tokens(title)
+    def comparables(self, item_id, title, limit=40, *, now=None, seller_id=None):
+        """Conservative comparison of distinct local listing observations."""
+        tokens, anchors, variants = _identity(title)
         if len(tokens) < 2:
             return []
-        # Seulement le même type d'annonce : complet, console seule, lot…
+        now = float(now if now is not None else time.time())
         group = listing_kind(title)
-        counts: dict[str, int] = {}
-        for token in tokens:
-            for other in self._index.get(token, ()):
-                if other != str(item_id):
-                    counts[other] = counts.get(other, 0) + 1
+        hits = set().union(*(self._index.get(token, set()) for token in tokens))
         scored = []
-        for other, shared in counts.items():
-            if shared < 2 or self.entries[other].get("groupe", group) != group:
+        for other in hits - {str(item_id)}:
+            entry = self.entries[other]
+            other_title = entry.get("title", "")
+            if (not _active(entry) or not _euro(entry) or not _positive_number(entry.get("price"))
+                    or not 0 <= now - entry.get("at", 0) <= RETENTION_SECONDS
+                    or entry.get("groupe", group) != group or not_the_product(other_title)
+                    or (seller_id is not None and entry.get("seller") == str(seller_id))):
                 continue
-            other_tokens = set(self.entries[other]["tokens"])
-            similarity = shared / len(tokens | other_tokens)
-            # Les mots qui décrivent CETTE annonce doivent se retrouver chez le
-            # semblable (« gears war » absent d'une « Xbox One S » : pas comparable),
-            # et le semblable ne doit pas décrire un tout autre produit.
-            covers_item = shared / len(tokens) >= 0.75
-            covers_other = shared / len(other_tokens) >= 0.6
-            if similarity >= self.min_similarity and covers_item and covers_other:
-                scored.append((similarity, other))
+            other_tokens, other_anchors, other_variants = _identity(other_title)
+            if anchors != other_anchors or variants != other_variants:
+                continue
+            shared = tokens & other_tokens
+            similarity = len(shared) / len(tokens | other_tokens)
+            same_model = bool(anchors) or bool(variants)
+            if (len(shared) >= 2 and similarity >= self.min_similarity
+                    and (tokens == other_tokens or (same_model
+                         and len(shared) / len(tokens) >= 0.75
+                         and len(shared) / len(other_tokens) >= 0.6))):
+                scored.append((similarity, entry["at"], other, entry))
         scored.sort(reverse=True)
-        return [(sim, self.entries[other]) for sim, other in scored[:limit]]
+        seen_sellers, seen_copies = set(), set()
+        result = []
+        for sim, _, _, entry in scored:
+            seller = entry.get("seller")
+            copy = (plain(entry["title"]), entry["price"])
+            if (seller and seller in seen_sellers) or copy in seen_copies:
+                continue
+            if seller:
+                seen_sellers.add(seller)
+            seen_copies.add(copy)
+            result.append((sim, entry))
+            if len(result) >= limit:
+                break
+        return result
 
     def known_level(self, query) -> int:
         """Nombre d'annonces déjà apprises pour une recherche d'exploration."""
@@ -173,19 +247,23 @@ class ComparableIndex:
         return sum(1 for entry in self.entries.values() if entry.get("query") == key)
 
     # ------------------------------------------------------------ radar
-    def evaluate(self, item_id, title, price):
-        """Renvoie une Découverte (dict avec preuves) ou None."""
-        try:
-            price = float(price)
-        except (TypeError, ValueError):
+    def evaluate(self, item_id, title, price, *, now=None, seller_id=None,
+                 status=None, currency=None):
+        """Return a review cue, never a sale price, valuation or profit."""
+        price = _positive_number(price)
+        metadata = {"status": plain(status), "currency": currency or "EUR"}
+        if price is None or not_the_product(title) or not _active(metadata) or not _euro(metadata):
             return None
-        if price <= 0 or not_the_product(title):
-            return None
-        similar = self.comparables(item_id, title)
+        similar = self.comparables(item_id, title, now=now, seller_id=seller_id)
         if len(similar) < self.min_comparables:
             return None
         prices = [entry["price"] for _, entry in similar]
         median = statistics.median(prices)
+        # Lower quartile of asking prices: require a real gap versus the
+        # cheaper end too, so expensive duplicate/mixed offers cannot sell a deal.
+        competitive = sorted(prices)[(len(prices) - 1) // 4]
+        if price > competitive * 0.80 or competitive - price < self.min_gap:
+            return None
         mad = statistics.median(abs(p - median) for p in prices)
         ratio = price / median if median else 1.0
         gap = median - price
@@ -200,6 +278,9 @@ class ComparableIndex:
             "statut": DECOUVERTE,
             "comparables": len(similar),
             "mediane": round(median, 2),
+            "competitive_ask": round(competitive, 2),
+            "price_basis": "asking_prices",
+            "distinct_sellers": len({entry["seller"] for _, entry in similar if entry.get("seller")}),
             "ratio": round(ratio, 3),
             "ecart": round(gap, 2),
             "dispersion": round(mad, 2),
@@ -242,5 +323,5 @@ class ExplorationPlanner:
 
 
 def describe(found) -> str:
-    return (f"{found['comparables']} annonces semblables, médiane {found['mediane']:.0f} €, "
+    return (f"{found['comparables']} annonces semblables, prix affichés (médiane {found['mediane']:.0f} €), "
             f"celle-ci à {found['ratio'] * 100:.0f} % (−{found['ecart']:.0f} €)")

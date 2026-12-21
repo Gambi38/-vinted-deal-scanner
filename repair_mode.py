@@ -33,6 +33,23 @@ ROOT = Path(__file__).resolve().parent
 CATALOG_PATH = ROOT / "reparations.json"
 
 AFFAIRE, A_VERIFIER, A_NEGOCIER = "AFFAIRE", "A_VERIFIER", "A_NEGOCIER"
+FAMILIES = ("console", "pc", "mac", "audio", "photo", "other")
+SPECULATIVE_FAULTS = (
+    "ne s allume pas", "ne s allume plus", "aucun signe de vie", "does not power on",
+    "no power", "gaat niet aan", "start niet", "keine funktion",
+    "degat liquide", "dommage liquide", "oxydation", "liquide renverse", "water damage",
+    "waterschade", "wasserschaden", "carte mere hs", "logic board", "logic board defect",
+    "motherboard failure", "moederbord defect", "verrouille icloud", "icloud locked",
+    "activation lock", "verrouillage d activation", "mdm lock", "bios locked",
+    "hdmi hs", "hdmi kapot", "port hdmi casse", "hdmi kaputt", "hdmi port broken",
+)
+PART_ONLY = re.compile(
+    r"^(?:boite(?: vide| seule)?|housse|coque|dock|chargeur|batterie|ecran|dalle|clavier|carte mere|"
+    r"adapter|akku|accu|scherm|toetsenbord|oplader|lege doos|case|lcd|screen|charger|battery|"
+    r"display|keyboard|replacement)\s+(?:de|pour|voor|for|fur|compatible)\b"
+    r"|\b(?:boite vide|boite seule|lege doos|empty box|piece seule|only the box)\b"
+)
+
 
 DEFAULT_RULES = {
     "achat_max": 300.0,
@@ -139,12 +156,17 @@ def broken_signal(title_plain) -> bool:
     return any(_has(title_plain, marker) for marker in BROKEN_MARKERS)
 
 
-def is_fault_query(query) -> bool:
-    """Recherche du type « ps5 hs » : Vinted cherche aussi dans la description."""
-    return broken_signal(plain(query))
+def is_fault_query(query, catalog=None) -> bool:
+    """Reconnaît un contexte de panne, sans en déduire une panne confirmée."""
+    text = plain(query)
+    if broken_signal(text):
+        return True
+    models = (catalog or {}).get("modeles", [])
+    return any(_has(text, cue) for model in models for fault in model.get("pannes", [])
+               for cue in fault.get("mots", []) if len(plain(cue).split()) >= 2)
 
 
-def evaluate(title, price, catalog, extra_text="", fault_search=False):
+def evaluate(title, price, catalog, extra_text="", fault_search=False, open_discovery=True):
     """Évalue une annonce. Renvoie None si ce n'est pas une console à réparer
     de la liste, sinon un dict avec ``statut``.
 
@@ -154,11 +176,40 @@ def evaluate(title, price, catalog, extra_text="", fault_search=False):
     """
     rules, models = catalog["regles"], catalog["modeles"]
     text = plain(f"{title} {extra_text}")
+    if PART_ONLY.search(plain(title)):
+        return None
     model, variant = match_model(text, models)
     if model is None:
-        return None
+        # Discovery must not silently re-enable a disabled model or bypass
+        # an explicit exclusion of an incompatible variant.
+        if any(_has(text, alias) for row in models for alias in row.get("variantes", [])):
+            return None
+        price = _number(price)
+        if not open_discovery or price is None or price > float(rules["achat_max"]):
+            return None
+        from repair_investigation import investigate_repair
+        evidence = investigate_repair(title, extra_text)
+        if not evidence:
+            return None
+        checks = evidence["checks"]
+        return {
+            "statut": A_VERIFIER, "modele": "Hors catalogue · référence à confirmer",
+            "famille": evidence["family"] if evidence["family"] in {"mac", "pc", "console", "photo", "audio"} else "other",
+            "decouverte": True,
+            "verification": " ".join(checks), "enquete": evidence,
+            "pannes": [row["label"] for row in evidence["faults"]],
+            "manque": ["Référence exacte et panne à confirmer", "Prix livré de la pièce et revente comparable à vérifier"],
+            "prix": price, "revente": None, "pieces": None,
+            "frais": round(fees(price, rules) + float(rules["autres_frais"]), 2),
+            "marge": None, "plafond": None, "marge_min": float(rules["marge_min"]),
+        }
     faults = match_faults(text, model)
     described_only = not faults and not broken_signal(text) and fault_search
+    if described_only and any(_has(text, cue) for cue in (
+        "fonctionne parfaitement", "testé fonctionnel", "testée fonctionnelle",
+        "100 fonctionnel", "werkt perfect", "werkt prima", "fully working", "works perfectly",
+    )):
+        return None
     if not faults and not broken_signal(text) and not described_only:
         return None                       # console en état de marche : hors mode
     price = _number(price)
@@ -167,6 +218,9 @@ def evaluate(title, price, catalog, extra_text="", fault_search=False):
         return None
 
     missing = []
+    speculative = any(_has(text, phrase) for phrase in SPECULATIVE_FAULTS)
+    if speculative:
+        missing.append("Panne lourde ou verrouillage : diagnostic manuel, pas de prix plafond")
     resale = _number(model.get("revente_prudente"))
     if resale is None:
         missing.append("prix de revente prudent")
@@ -189,6 +243,8 @@ def evaluate(title, price, catalog, extra_text="", fault_search=False):
     margin = (resale - price - total_fees - parts
               if resale is not None and parts is not None else None)
     ceiling = max_offer(resale, parts, rules)
+    if speculative:
+        margin = ceiling = None
 
     if missing:
         status = A_VERIFIER
@@ -201,6 +257,8 @@ def evaluate(title, price, catalog, extra_text="", fault_search=False):
     return {
         "statut": status,
         "modele": model.get("nom", variant),
+        "famille": model.get("famille", "console"),
+        "verification": model.get("verification", ""),
         "pannes": [f.get("nom", "?") for f in faults],
         "manque": missing,
         "prix": price,

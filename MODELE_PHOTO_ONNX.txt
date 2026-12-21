@@ -34,3 +34,35 @@ reconnaître réellement les rayures, écrans cassés et objets incomplets.
 
 Le scanner analyse seulement les meilleurs candidats (6 par défaut) afin de
 ne pas multiplier les téléchargements et le risque de blocage.
+
+
+Lecture locale des références imprimées (Windows)
+-------------------------------------------------
+Indépendamment d'ONNX, le scanner peut lire les mots visibles sur la photo
+grâce au moteur OCR installé dans Windows. Installation facultative :
+
+    py -m pip install -r dependances-photo-windows.txt
+
+Activer au moins une langue OCR dans les paramètres Windows. Le module essaie
+la langue de l'utilisateur, puis une langue installée. Les pixels restent
+dans le processus local ; le résultat conserve seulement les mentions exactes
+prises en charge et la langue, jamais le texte libre reconnu. Les mentions
+sont des indices : une boîte, une étiquette ou un accessoire peuvent aussi
+porter le nom d'un produit. Une photo muette ne confirme ni n'infirme rien.
+Une mention Switch ne suffit pas à prouver que l'objet lui-même est une Switch.
+
+Champs : photo_ocr_status (ok, no_text, unavailable, error ou disabled),
+photo_ocr_models (liste de mentions) et photo_ocr_language. La mesure de
+qualité d'image nécessite seulement Pillow ; NumPy est réservé à ONNX.
+'ocr_identified' compte les photos où une mention connue a été lue, pas les
+photos décodées ni de supposées détections matérielles. Toute condition
+physique reste inconnue sans véritable modèle d'état et poids validés.
+
+Test de bout en bout local, sans requête réseau ni photo privée :
+
+    py -m unittest -v test_photo_evidence
+
+Le test OCR réel utilise des étiquettes JPEG synthétiques. Il est ignoré sur
+les systèmes non Windows ou dépourvus de moteur/langue OCR. Il valide la
+lecture de texte visible, pas la reconnaissance générale d'un produit à sa
+forme, d'une rayure ou d'une panne.

@@ -34,6 +34,13 @@ class ItemPageTests(unittest.TestCase):
         self.assertEqual(d["statut"], "en_ligne")
         self.assertTrue(d["disponible"])
 
+    def test_video_game_platform(self):
+        page = PAGE + ('<div itemProp="video_game_platform"><a href="/catalog?x" class="inverse" '
+                       'itemProp="url" data-testid="item-attributes-video_game_platform-link">'
+                       'Nintendo Switch</a></div>')
+        self.assertEqual(parse_item_page(page)["plateforme"], "Nintendo Switch")
+        self.assertIsNone(parse_item_page(PAGE)["plateforme"])
+
     def test_relative_age(self):
         from item_details import relative_age_hours
         self.assertEqual(parse_item_page(PAGE)["age_heures"], 3.0)

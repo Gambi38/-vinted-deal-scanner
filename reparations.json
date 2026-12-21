@@ -483,6 +483,3354 @@
           ]
         }
       ]
+    },
+    {
+      "nom": "ASUS ROG Strix GL553VD",
+      "famille": "pc",
+      "actif": true,
+      "variantes": [
+        "gl553vd",
+        "rog strix gl553vd",
+        "asus gl553vd",
+        "rog gl553vd",
+        "asus gaming laptop gl553vd"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement l'écran",
+        "vend uniquement le clavier",
+        "alleen het losse scherm",
+        "enkel het losse toetsenbord",
+        "replacement screen only",
+        "replacement keyboard only",
+        "batterie de remplacement seule",
+        "replacement battery only"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Dalle physiquement cassée",
+          "mots": [
+            "écran fissuré",
+            "écran cassé",
+            "dalle cassée",
+            "dalle fissurée",
+            "lcd fissuré",
+            "scherm gebarsten",
+            "scherm gebroken",
+            "lcd gebarsten",
+            "kapot scherm",
+            "cracked display",
+            "cracked screen",
+            "screen cracked",
+            "broken lcd"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Clavier ou touches physiquement endommagés",
+          "mots": [
+            "touches manquantes",
+            "clavier cassé",
+            "clavier touches cassées",
+            "toetsen ontbreken",
+            "gebroken toetsen",
+            "toetsenbord gebroken",
+            "missing keys",
+            "broken keys",
+            "keycaps missing"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "SSD absent à confirmer",
+          "mots": [
+            "ssd manquant",
+            "ssd retiré",
+            "vendu sans ssd",
+            "livré sans ssd",
+            "zonder ssd",
+            "ssd verwijderd",
+            "ssd ontbreekt",
+            "missing ssd",
+            "ssd removed",
+            "no ssd included"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Batterie usée, fonctionnement secteur à confirmer",
+          "mots": [
+            "batterie usée",
+            "batterie faible",
+            "batterie tient plus",
+            "batterie autonomie faible",
+            "accu versleten",
+            "batterij versleten",
+            "batterij gaat snel leeg",
+            "battery worn",
+            "worn battery",
+            "battery has poor life",
+            "battery capacity low"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "gl553vd écran cassé",
+        "gl553vd scherm kapot"
+      ],
+      "verification": "Photo de l'étiquette complète et test externe BIOS + GPU. Isoler la panne; pour une dalle, confirmer référence, connecteur et fréquence avant devis."
+    },
+    {
+      "nom": "ASUS ROG Strix GL553VE",
+      "famille": "pc",
+      "actif": true,
+      "variantes": [
+        "gl553ve",
+        "rog strix gl553ve",
+        "asus gl553ve",
+        "rog gl553ve",
+        "asus gaming laptop gl553ve"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement l'écran",
+        "vend uniquement le clavier",
+        "alleen het losse scherm",
+        "enkel het losse toetsenbord",
+        "replacement screen only",
+        "replacement keyboard only",
+        "batterie de remplacement seule",
+        "replacement battery only"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Dalle physiquement cassée",
+          "mots": [
+            "écran fissuré",
+            "écran cassé",
+            "dalle cassée",
+            "dalle fissurée",
+            "lcd fissuré",
+            "scherm gebarsten",
+            "scherm gebroken",
+            "lcd gebarsten",
+            "kapot scherm",
+            "cracked display",
+            "cracked screen",
+            "screen cracked",
+            "broken lcd"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Clavier ou touches physiquement endommagés",
+          "mots": [
+            "touches manquantes",
+            "clavier cassé",
+            "clavier touches cassées",
+            "toetsen ontbreken",
+            "gebroken toetsen",
+            "toetsenbord gebroken",
+            "missing keys",
+            "broken keys",
+            "keycaps missing"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "SSD absent à confirmer",
+          "mots": [
+            "ssd manquant",
+            "ssd retiré",
+            "vendu sans ssd",
+            "livré sans ssd",
+            "zonder ssd",
+            "ssd verwijderd",
+            "ssd ontbreekt",
+            "missing ssd",
+            "ssd removed",
+            "no ssd included"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Batterie usée, fonctionnement secteur à confirmer",
+          "mots": [
+            "batterie usée",
+            "batterie faible",
+            "batterie tient plus",
+            "batterie autonomie faible",
+            "accu versleten",
+            "batterij versleten",
+            "batterij gaat snel leeg",
+            "battery worn",
+            "worn battery",
+            "battery has poor life",
+            "battery capacity low"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "gl553ve écran cassé",
+        "gl553ve scherm kapot"
+      ],
+      "verification": "Photo de l'étiquette complète et test externe BIOS + GPU. Isoler la panne; pour une dalle, confirmer référence, connecteur et fréquence avant devis."
+    },
+    {
+      "nom": "ASUS ROG Strix GL503VD",
+      "famille": "pc",
+      "actif": true,
+      "variantes": [
+        "gl503vd",
+        "rog strix gl503vd",
+        "asus gl503vd",
+        "rog gl503vd",
+        "asus gaming laptop gl503vd"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement l'écran",
+        "vend uniquement le clavier",
+        "alleen het losse scherm",
+        "enkel het losse toetsenbord",
+        "replacement screen only",
+        "replacement keyboard only",
+        "batterie de remplacement seule",
+        "replacement battery only"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Dalle physiquement cassée",
+          "mots": [
+            "écran fissuré",
+            "écran cassé",
+            "dalle cassée",
+            "dalle fissurée",
+            "lcd fissuré",
+            "scherm gebarsten",
+            "scherm gebroken",
+            "lcd gebarsten",
+            "kapot scherm",
+            "cracked display",
+            "cracked screen",
+            "screen cracked",
+            "broken lcd"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Clavier ou touches physiquement endommagés",
+          "mots": [
+            "touches manquantes",
+            "clavier cassé",
+            "clavier touches cassées",
+            "toetsen ontbreken",
+            "gebroken toetsen",
+            "toetsenbord gebroken",
+            "missing keys",
+            "broken keys",
+            "keycaps missing"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "SSD absent à confirmer",
+          "mots": [
+            "ssd manquant",
+            "ssd retiré",
+            "vendu sans ssd",
+            "livré sans ssd",
+            "zonder ssd",
+            "ssd verwijderd",
+            "ssd ontbreekt",
+            "missing ssd",
+            "ssd removed",
+            "no ssd included"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Batterie usée, fonctionnement secteur à confirmer",
+          "mots": [
+            "batterie usée",
+            "batterie faible",
+            "batterie tient plus",
+            "batterie autonomie faible",
+            "accu versleten",
+            "batterij versleten",
+            "batterij gaat snel leeg",
+            "battery worn",
+            "worn battery",
+            "battery has poor life",
+            "battery capacity low"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "gl503vd écran cassé",
+        "gl503vd scherm kapot"
+      ],
+      "verification": "Photo de l'étiquette complète et test externe BIOS + GPU. Isoler la panne; pour une dalle, confirmer référence, connecteur et fréquence avant devis."
+    },
+    {
+      "nom": "ASUS ROG Strix GL703GE",
+      "famille": "pc",
+      "actif": true,
+      "variantes": [
+        "gl703ge",
+        "rog strix gl703ge",
+        "asus gl703ge",
+        "rog gl703ge",
+        "asus gaming laptop gl703ge"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement l'écran",
+        "vend uniquement le clavier",
+        "alleen het losse scherm",
+        "enkel het losse toetsenbord",
+        "replacement screen only",
+        "replacement keyboard only",
+        "batterie de remplacement seule",
+        "replacement battery only"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Dalle physiquement cassée",
+          "mots": [
+            "écran fissuré",
+            "écran cassé",
+            "dalle cassée",
+            "dalle fissurée",
+            "lcd fissuré",
+            "scherm gebarsten",
+            "scherm gebroken",
+            "lcd gebarsten",
+            "kapot scherm",
+            "cracked display",
+            "cracked screen",
+            "screen cracked",
+            "broken lcd"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Clavier ou touches physiquement endommagés",
+          "mots": [
+            "touches manquantes",
+            "clavier cassé",
+            "clavier touches cassées",
+            "toetsen ontbreken",
+            "gebroken toetsen",
+            "toetsenbord gebroken",
+            "missing keys",
+            "broken keys",
+            "keycaps missing"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "SSD absent à confirmer",
+          "mots": [
+            "ssd manquant",
+            "ssd retiré",
+            "vendu sans ssd",
+            "livré sans ssd",
+            "zonder ssd",
+            "ssd verwijderd",
+            "ssd ontbreekt",
+            "missing ssd",
+            "ssd removed",
+            "no ssd included"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Batterie usée, fonctionnement secteur à confirmer",
+          "mots": [
+            "batterie usée",
+            "batterie faible",
+            "batterie tient plus",
+            "batterie autonomie faible",
+            "accu versleten",
+            "batterij versleten",
+            "batterij gaat snel leeg",
+            "battery worn",
+            "worn battery",
+            "battery has poor life",
+            "battery capacity low"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "gl703ge écran cassé",
+        "gl703ge scherm kapot"
+      ],
+      "verification": "Photo de l'étiquette complète et test externe BIOS + GPU. Isoler la panne; pour une dalle, confirmer référence, connecteur et fréquence avant devis."
+    },
+    {
+      "nom": "ASUS TUF Gaming FX505DT",
+      "famille": "pc",
+      "actif": true,
+      "variantes": [
+        "fx505dt",
+        "tuf gaming fx505dt",
+        "asus fx505dt",
+        "tuf fx505dt",
+        "asus gaming laptop fx505dt"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement l'écran",
+        "vend uniquement le clavier",
+        "alleen het losse scherm",
+        "enkel het losse toetsenbord",
+        "replacement screen only",
+        "replacement keyboard only",
+        "batterie de remplacement seule",
+        "replacement battery only"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Dalle physiquement cassée",
+          "mots": [
+            "écran fissuré",
+            "écran cassé",
+            "dalle cassée",
+            "dalle fissurée",
+            "lcd fissuré",
+            "scherm gebarsten",
+            "scherm gebroken",
+            "lcd gebarsten",
+            "kapot scherm",
+            "cracked display",
+            "cracked screen",
+            "screen cracked",
+            "broken lcd"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Clavier ou touches physiquement endommagés",
+          "mots": [
+            "touches manquantes",
+            "clavier cassé",
+            "clavier touches cassées",
+            "toetsen ontbreken",
+            "gebroken toetsen",
+            "toetsenbord gebroken",
+            "missing keys",
+            "broken keys",
+            "keycaps missing"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "SSD absent à confirmer",
+          "mots": [
+            "ssd manquant",
+            "ssd retiré",
+            "vendu sans ssd",
+            "livré sans ssd",
+            "zonder ssd",
+            "ssd verwijderd",
+            "ssd ontbreekt",
+            "missing ssd",
+            "ssd removed",
+            "no ssd included"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Batterie usée, fonctionnement secteur à confirmer",
+          "mots": [
+            "batterie usée",
+            "batterie faible",
+            "batterie tient plus",
+            "batterie autonomie faible",
+            "accu versleten",
+            "batterij versleten",
+            "batterij gaat snel leeg",
+            "battery worn",
+            "worn battery",
+            "battery has poor life",
+            "battery capacity low"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "fx505dt écran cassé",
+        "fx505dt scherm kapot"
+      ],
+      "verification": "Photo de l'étiquette complète et test externe BIOS + GPU. Isoler la panne; pour une dalle, confirmer référence, connecteur et fréquence avant devis."
+    },
+    {
+      "nom": "ASUS ROG Zephyrus G14 GA401IV",
+      "famille": "pc",
+      "actif": true,
+      "variantes": [
+        "ga401iv",
+        "rog zephyrus ga401iv",
+        "asus ga401iv",
+        "zephyrus g14 ga401iv",
+        "gaming laptop ga401iv"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement l'écran",
+        "vend uniquement le clavier",
+        "alleen het losse scherm",
+        "enkel het losse toetsenbord",
+        "replacement screen only",
+        "replacement keyboard only",
+        "batterie de remplacement seule",
+        "replacement battery only"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Dalle physiquement cassée",
+          "mots": [
+            "écran fissuré",
+            "écran cassé",
+            "dalle cassée",
+            "dalle fissurée",
+            "lcd fissuré",
+            "scherm gebarsten",
+            "scherm gebroken",
+            "lcd gebarsten",
+            "kapot scherm",
+            "cracked display",
+            "cracked screen",
+            "screen cracked",
+            "broken lcd"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Clavier ou touches physiquement endommagés",
+          "mots": [
+            "touches manquantes",
+            "clavier cassé",
+            "clavier touches cassées",
+            "toetsen ontbreken",
+            "gebroken toetsen",
+            "toetsenbord gebroken",
+            "missing keys",
+            "broken keys",
+            "keycaps missing"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "SSD absent à confirmer",
+          "mots": [
+            "ssd manquant",
+            "ssd retiré",
+            "vendu sans ssd",
+            "livré sans ssd",
+            "zonder ssd",
+            "ssd verwijderd",
+            "ssd ontbreekt",
+            "missing ssd",
+            "ssd removed",
+            "no ssd included"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Batterie usée, fonctionnement secteur à confirmer",
+          "mots": [
+            "batterie usée",
+            "batterie faible",
+            "batterie tient plus",
+            "batterie autonomie faible",
+            "accu versleten",
+            "batterij versleten",
+            "batterij gaat snel leeg",
+            "battery worn",
+            "worn battery",
+            "battery has poor life",
+            "battery capacity low"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "ga401iv écran cassé",
+        "ga401iv scherm kapot"
+      ],
+      "verification": "Photo de l'étiquette complète et test externe BIOS + GPU. Isoler la panne; pour une dalle, confirmer référence, connecteur et fréquence avant devis."
+    },
+    {
+      "nom": "Lenovo ThinkPad T480",
+      "famille": "pc",
+      "actif": true,
+      "variantes": [
+        "thinkpad t480",
+        "lenovo thinkpad t480",
+        "lenovo t480",
+        "t480 laptop",
+        "t480 ordinateur portable"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement l'écran",
+        "vend uniquement le clavier",
+        "alleen het losse scherm",
+        "enkel het losse toetsenbord",
+        "replacement screen only",
+        "replacement keyboard only",
+        "batterie de remplacement seule",
+        "replacement battery only"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Dalle physiquement cassée",
+          "mots": [
+            "écran fissuré",
+            "écran cassé",
+            "dalle cassée",
+            "dalle fissurée",
+            "lcd fissuré",
+            "scherm gebarsten",
+            "scherm gebroken",
+            "lcd gebarsten",
+            "kapot scherm",
+            "cracked display",
+            "cracked screen",
+            "screen cracked",
+            "broken lcd"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Clavier ou touches physiquement endommagés",
+          "mots": [
+            "touches manquantes",
+            "clavier cassé",
+            "clavier touches cassées",
+            "toetsen ontbreken",
+            "gebroken toetsen",
+            "toetsenbord gebroken",
+            "missing keys",
+            "broken keys",
+            "keycaps missing"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "SSD absent à confirmer",
+          "mots": [
+            "ssd manquant",
+            "ssd retiré",
+            "vendu sans ssd",
+            "livré sans ssd",
+            "zonder ssd",
+            "ssd verwijderd",
+            "ssd ontbreekt",
+            "missing ssd",
+            "ssd removed",
+            "no ssd included"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Batterie usée, fonctionnement secteur à confirmer",
+          "mots": [
+            "batterie usée",
+            "batterie faible",
+            "batterie tient plus",
+            "batterie autonomie faible",
+            "accu versleten",
+            "batterij versleten",
+            "batterij gaat snel leeg",
+            "battery worn",
+            "worn battery",
+            "battery has poor life",
+            "battery capacity low"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "thinkpad t480 écran cassé",
+        "thinkpad t480 scherm kapot"
+      ],
+      "verification": "Photo étiquette et BIOS. Vidéo sur écran externe; tester clavier et secteur. Confirmer la référence de la seule pièce en cause, aucun liquide."
+    },
+    {
+      "nom": "Lenovo ThinkPad T490",
+      "famille": "pc",
+      "actif": true,
+      "variantes": [
+        "thinkpad t490",
+        "lenovo thinkpad t490",
+        "lenovo t490",
+        "t490 laptop",
+        "t490 ordinateur portable"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement l'écran",
+        "vend uniquement le clavier",
+        "alleen het losse scherm",
+        "enkel het losse toetsenbord",
+        "replacement screen only",
+        "replacement keyboard only",
+        "batterie de remplacement seule",
+        "replacement battery only"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Dalle physiquement cassée",
+          "mots": [
+            "écran fissuré",
+            "écran cassé",
+            "dalle cassée",
+            "dalle fissurée",
+            "lcd fissuré",
+            "scherm gebarsten",
+            "scherm gebroken",
+            "lcd gebarsten",
+            "kapot scherm",
+            "cracked display",
+            "cracked screen",
+            "screen cracked",
+            "broken lcd"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Clavier ou touches physiquement endommagés",
+          "mots": [
+            "touches manquantes",
+            "clavier cassé",
+            "clavier touches cassées",
+            "toetsen ontbreken",
+            "gebroken toetsen",
+            "toetsenbord gebroken",
+            "missing keys",
+            "broken keys",
+            "keycaps missing"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "SSD absent à confirmer",
+          "mots": [
+            "ssd manquant",
+            "ssd retiré",
+            "vendu sans ssd",
+            "livré sans ssd",
+            "zonder ssd",
+            "ssd verwijderd",
+            "ssd ontbreekt",
+            "missing ssd",
+            "ssd removed",
+            "no ssd included"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Batterie usée, fonctionnement secteur à confirmer",
+          "mots": [
+            "batterie usée",
+            "batterie faible",
+            "batterie tient plus",
+            "batterie autonomie faible",
+            "accu versleten",
+            "batterij versleten",
+            "batterij gaat snel leeg",
+            "battery worn",
+            "worn battery",
+            "battery has poor life",
+            "battery capacity low"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "thinkpad t490 écran cassé",
+        "thinkpad t490 scherm kapot"
+      ],
+      "verification": "Photo étiquette et BIOS. Vidéo sur écran externe; tester clavier et secteur. Confirmer la référence de la seule pièce en cause, aucun liquide."
+    },
+    {
+      "nom": "Lenovo ThinkPad T14 Gen 1 Intel",
+      "famille": "pc",
+      "actif": true,
+      "variantes": [
+        "thinkpad t14 gen 1 intel",
+        "thinkpad t14 g1 intel",
+        "t14 gen1 intel",
+        "t14 gen 1 intel",
+        "t14 generatie 1 intel",
+        "t14 génération 1 intel"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement l'écran",
+        "vend uniquement le clavier",
+        "alleen het losse scherm",
+        "enkel het losse toetsenbord",
+        "replacement screen only",
+        "replacement keyboard only",
+        "batterie de remplacement seule",
+        "replacement battery only"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Dalle physiquement cassée",
+          "mots": [
+            "écran fissuré",
+            "écran cassé",
+            "dalle cassée",
+            "dalle fissurée",
+            "lcd fissuré",
+            "scherm gebarsten",
+            "scherm gebroken",
+            "lcd gebarsten",
+            "kapot scherm",
+            "cracked display",
+            "cracked screen",
+            "screen cracked",
+            "broken lcd"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Clavier ou touches physiquement endommagés",
+          "mots": [
+            "touches manquantes",
+            "clavier cassé",
+            "clavier touches cassées",
+            "toetsen ontbreken",
+            "gebroken toetsen",
+            "toetsenbord gebroken",
+            "missing keys",
+            "broken keys",
+            "keycaps missing"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "SSD absent à confirmer",
+          "mots": [
+            "ssd manquant",
+            "ssd retiré",
+            "vendu sans ssd",
+            "livré sans ssd",
+            "zonder ssd",
+            "ssd verwijderd",
+            "ssd ontbreekt",
+            "missing ssd",
+            "ssd removed",
+            "no ssd included"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Batterie usée, fonctionnement secteur à confirmer",
+          "mots": [
+            "batterie usée",
+            "batterie faible",
+            "batterie tient plus",
+            "batterie autonomie faible",
+            "accu versleten",
+            "batterij versleten",
+            "batterij gaat snel leeg",
+            "battery worn",
+            "worn battery",
+            "battery has poor life",
+            "battery capacity low"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "thinkpad t14 gen 1 intel écran cassé",
+        "thinkpad t14 gen 1 intel scherm kapot"
+      ],
+      "verification": "Photo BIOS avec CPU et type machine; image externe, SSD détecté ou absent prouvé, pas de mot de passe BIOS. Vérifier la référence de la dalle."
+    },
+    {
+      "nom": "Lenovo ThinkPad T14 Gen 1 AMD",
+      "famille": "pc",
+      "actif": true,
+      "variantes": [
+        "thinkpad t14 gen 1 amd",
+        "thinkpad t14 g1 amd",
+        "t14 gen1 amd",
+        "t14 gen 1 amd",
+        "t14 generatie 1 amd",
+        "t14 génération 1 amd",
+        "thinkpad t14 gen 1 ryzen",
+        "t14 gen1 ryzen"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement l'écran",
+        "vend uniquement le clavier",
+        "alleen het losse scherm",
+        "enkel het losse toetsenbord",
+        "replacement screen only",
+        "replacement keyboard only",
+        "batterie de remplacement seule",
+        "replacement battery only"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Dalle physiquement cassée",
+          "mots": [
+            "écran fissuré",
+            "écran cassé",
+            "dalle cassée",
+            "dalle fissurée",
+            "lcd fissuré",
+            "scherm gebarsten",
+            "scherm gebroken",
+            "lcd gebarsten",
+            "kapot scherm",
+            "cracked display",
+            "cracked screen",
+            "screen cracked",
+            "broken lcd"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Clavier ou touches physiquement endommagés",
+          "mots": [
+            "touches manquantes",
+            "clavier cassé",
+            "clavier touches cassées",
+            "toetsen ontbreken",
+            "gebroken toetsen",
+            "toetsenbord gebroken",
+            "missing keys",
+            "broken keys",
+            "keycaps missing"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "SSD absent à confirmer",
+          "mots": [
+            "ssd manquant",
+            "ssd retiré",
+            "vendu sans ssd",
+            "livré sans ssd",
+            "zonder ssd",
+            "ssd verwijderd",
+            "ssd ontbreekt",
+            "missing ssd",
+            "ssd removed",
+            "no ssd included"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Batterie usée, fonctionnement secteur à confirmer",
+          "mots": [
+            "batterie usée",
+            "batterie faible",
+            "batterie tient plus",
+            "batterie autonomie faible",
+            "accu versleten",
+            "batterij versleten",
+            "batterij gaat snel leeg",
+            "battery worn",
+            "worn battery",
+            "battery has poor life",
+            "battery capacity low"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "thinkpad t14 gen 1 amd écran cassé",
+        "thinkpad t14 gen 1 amd scherm kapot"
+      ],
+      "verification": "Photo BIOS avec CPU et type machine; image externe, SSD détecté ou absent prouvé, pas de mot de passe BIOS. Vérifier la référence de la dalle."
+    },
+    {
+      "nom": "Lenovo ThinkPad T14 Gen 2 Intel",
+      "famille": "pc",
+      "actif": true,
+      "variantes": [
+        "thinkpad t14 gen 2 intel",
+        "thinkpad t14 g2 intel",
+        "t14 gen2 intel",
+        "t14 gen 2 intel",
+        "t14 generatie 2 intel",
+        "t14 génération 2 intel"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement l'écran",
+        "vend uniquement le clavier",
+        "alleen het losse scherm",
+        "enkel het losse toetsenbord",
+        "replacement screen only",
+        "replacement keyboard only",
+        "batterie de remplacement seule",
+        "replacement battery only"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Dalle physiquement cassée",
+          "mots": [
+            "écran fissuré",
+            "écran cassé",
+            "dalle cassée",
+            "dalle fissurée",
+            "lcd fissuré",
+            "scherm gebarsten",
+            "scherm gebroken",
+            "lcd gebarsten",
+            "kapot scherm",
+            "cracked display",
+            "cracked screen",
+            "screen cracked",
+            "broken lcd"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Clavier ou touches physiquement endommagés",
+          "mots": [
+            "touches manquantes",
+            "clavier cassé",
+            "clavier touches cassées",
+            "toetsen ontbreken",
+            "gebroken toetsen",
+            "toetsenbord gebroken",
+            "missing keys",
+            "broken keys",
+            "keycaps missing"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "SSD absent à confirmer",
+          "mots": [
+            "ssd manquant",
+            "ssd retiré",
+            "vendu sans ssd",
+            "livré sans ssd",
+            "zonder ssd",
+            "ssd verwijderd",
+            "ssd ontbreekt",
+            "missing ssd",
+            "ssd removed",
+            "no ssd included"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Batterie usée, fonctionnement secteur à confirmer",
+          "mots": [
+            "batterie usée",
+            "batterie faible",
+            "batterie tient plus",
+            "batterie autonomie faible",
+            "accu versleten",
+            "batterij versleten",
+            "batterij gaat snel leeg",
+            "battery worn",
+            "worn battery",
+            "battery has poor life",
+            "battery capacity low"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "thinkpad t14 gen 2 intel écran cassé",
+        "thinkpad t14 gen 2 intel scherm kapot"
+      ],
+      "verification": "Photo BIOS avec CPU et type machine; image externe, SSD détecté ou absent prouvé, pas de mot de passe BIOS. Vérifier la référence de la dalle."
+    },
+    {
+      "nom": "Lenovo ThinkPad T14 Gen 2 AMD",
+      "famille": "pc",
+      "actif": true,
+      "variantes": [
+        "thinkpad t14 gen 2 amd",
+        "thinkpad t14 g2 amd",
+        "t14 gen2 amd",
+        "t14 gen 2 amd",
+        "t14 generatie 2 amd",
+        "t14 génération 2 amd",
+        "thinkpad t14 gen 2 ryzen",
+        "t14 gen2 ryzen"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement l'écran",
+        "vend uniquement le clavier",
+        "alleen het losse scherm",
+        "enkel het losse toetsenbord",
+        "replacement screen only",
+        "replacement keyboard only",
+        "batterie de remplacement seule",
+        "replacement battery only"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Dalle physiquement cassée",
+          "mots": [
+            "écran fissuré",
+            "écran cassé",
+            "dalle cassée",
+            "dalle fissurée",
+            "lcd fissuré",
+            "scherm gebarsten",
+            "scherm gebroken",
+            "lcd gebarsten",
+            "kapot scherm",
+            "cracked display",
+            "cracked screen",
+            "screen cracked",
+            "broken lcd"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Clavier ou touches physiquement endommagés",
+          "mots": [
+            "touches manquantes",
+            "clavier cassé",
+            "clavier touches cassées",
+            "toetsen ontbreken",
+            "gebroken toetsen",
+            "toetsenbord gebroken",
+            "missing keys",
+            "broken keys",
+            "keycaps missing"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "SSD absent à confirmer",
+          "mots": [
+            "ssd manquant",
+            "ssd retiré",
+            "vendu sans ssd",
+            "livré sans ssd",
+            "zonder ssd",
+            "ssd verwijderd",
+            "ssd ontbreekt",
+            "missing ssd",
+            "ssd removed",
+            "no ssd included"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Batterie usée, fonctionnement secteur à confirmer",
+          "mots": [
+            "batterie usée",
+            "batterie faible",
+            "batterie tient plus",
+            "batterie autonomie faible",
+            "accu versleten",
+            "batterij versleten",
+            "batterij gaat snel leeg",
+            "battery worn",
+            "worn battery",
+            "battery has poor life",
+            "battery capacity low"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "thinkpad t14 gen 2 amd écran cassé",
+        "thinkpad t14 gen 2 amd scherm kapot"
+      ],
+      "verification": "Photo BIOS avec CPU et type machine; image externe, SSD détecté ou absent prouvé, pas de mot de passe BIOS. Vérifier la référence de la dalle."
+    },
+    {
+      "nom": "Lenovo ThinkPad X1 Carbon Gen 8",
+      "famille": "pc",
+      "actif": true,
+      "variantes": [
+        "thinkpad x1 carbon gen 8",
+        "thinkpad x1 carbon g8",
+        "x1 carbon 8e generatie",
+        "x1 carbon 8e génération",
+        "x1 carbon gen8",
+        "x1 carbon 8th gen"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement l'écran",
+        "vend uniquement le clavier",
+        "alleen het losse scherm",
+        "enkel het losse toetsenbord",
+        "replacement screen only",
+        "replacement keyboard only",
+        "batterie de remplacement seule",
+        "replacement battery only"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Dalle physiquement cassée",
+          "mots": [
+            "écran fissuré",
+            "écran cassé",
+            "dalle cassée",
+            "dalle fissurée",
+            "lcd fissuré",
+            "scherm gebarsten",
+            "scherm gebroken",
+            "lcd gebarsten",
+            "kapot scherm",
+            "cracked display",
+            "cracked screen",
+            "screen cracked",
+            "broken lcd"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Clavier ou touches physiquement endommagés",
+          "mots": [
+            "touches manquantes",
+            "clavier cassé",
+            "clavier touches cassées",
+            "toetsen ontbreken",
+            "gebroken toetsen",
+            "toetsenbord gebroken",
+            "missing keys",
+            "broken keys",
+            "keycaps missing"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "SSD absent à confirmer",
+          "mots": [
+            "ssd manquant",
+            "ssd retiré",
+            "vendu sans ssd",
+            "livré sans ssd",
+            "zonder ssd",
+            "ssd verwijderd",
+            "ssd ontbreekt",
+            "missing ssd",
+            "ssd removed",
+            "no ssd included"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Batterie usée, fonctionnement secteur à confirmer",
+          "mots": [
+            "batterie usée",
+            "batterie faible",
+            "batterie tient plus",
+            "batterie autonomie faible",
+            "accu versleten",
+            "batterij versleten",
+            "batterij gaat snel leeg",
+            "battery worn",
+            "worn battery",
+            "battery has poor life",
+            "battery capacity low"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "thinkpad x1 carbon gen 8 écran cassé",
+        "thinkpad x1 carbon gen 8 scherm kapot"
+      ],
+      "verification": "Photo étiquette et BIOS. Vidéo sur écran externe; tester clavier et secteur. Confirmer la référence de la seule pièce en cause, aucun liquide."
+    },
+    {
+      "nom": "Dell Latitude 5400",
+      "famille": "pc",
+      "actif": true,
+      "variantes": [
+        "dell latitude 5400",
+        "latitude 5400",
+        "dell 5400 laptop",
+        "ordinateur portable latitude 5400"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement l'écran",
+        "vend uniquement le clavier",
+        "alleen het losse scherm",
+        "enkel het losse toetsenbord",
+        "replacement screen only",
+        "replacement keyboard only",
+        "batterie de remplacement seule",
+        "replacement battery only"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Dalle physiquement cassée",
+          "mots": [
+            "écran fissuré",
+            "écran cassé",
+            "dalle cassée",
+            "dalle fissurée",
+            "lcd fissuré",
+            "scherm gebarsten",
+            "scherm gebroken",
+            "lcd gebarsten",
+            "kapot scherm",
+            "cracked display",
+            "cracked screen",
+            "screen cracked",
+            "broken lcd"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Clavier ou touches physiquement endommagés",
+          "mots": [
+            "touches manquantes",
+            "clavier cassé",
+            "clavier touches cassées",
+            "toetsen ontbreken",
+            "gebroken toetsen",
+            "toetsenbord gebroken",
+            "missing keys",
+            "broken keys",
+            "keycaps missing"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "SSD absent à confirmer",
+          "mots": [
+            "ssd manquant",
+            "ssd retiré",
+            "vendu sans ssd",
+            "livré sans ssd",
+            "zonder ssd",
+            "ssd verwijderd",
+            "ssd ontbreekt",
+            "missing ssd",
+            "ssd removed",
+            "no ssd included"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Batterie usée, fonctionnement secteur à confirmer",
+          "mots": [
+            "batterie usée",
+            "batterie faible",
+            "batterie tient plus",
+            "batterie autonomie faible",
+            "accu versleten",
+            "batterij versleten",
+            "batterij gaat snel leeg",
+            "battery worn",
+            "worn battery",
+            "battery has poor life",
+            "battery capacity low"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "dell latitude 5400 écran cassé",
+        "dell latitude 5400 scherm kapot"
+      ],
+      "verification": "Service Tag et photo du BIOS; écarter verrouillage BIOS/entreprise. Avec vidéo externe OK, demander la référence de la dalle ou pièce exactes."
+    },
+    {
+      "nom": "Dell Latitude 5410",
+      "famille": "pc",
+      "actif": true,
+      "variantes": [
+        "dell latitude 5410",
+        "latitude 5410",
+        "dell 5410 laptop",
+        "ordinateur portable latitude 5410"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement l'écran",
+        "vend uniquement le clavier",
+        "alleen het losse scherm",
+        "enkel het losse toetsenbord",
+        "replacement screen only",
+        "replacement keyboard only",
+        "batterie de remplacement seule",
+        "replacement battery only"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Dalle physiquement cassée",
+          "mots": [
+            "écran fissuré",
+            "écran cassé",
+            "dalle cassée",
+            "dalle fissurée",
+            "lcd fissuré",
+            "scherm gebarsten",
+            "scherm gebroken",
+            "lcd gebarsten",
+            "kapot scherm",
+            "cracked display",
+            "cracked screen",
+            "screen cracked",
+            "broken lcd"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Clavier ou touches physiquement endommagés",
+          "mots": [
+            "touches manquantes",
+            "clavier cassé",
+            "clavier touches cassées",
+            "toetsen ontbreken",
+            "gebroken toetsen",
+            "toetsenbord gebroken",
+            "missing keys",
+            "broken keys",
+            "keycaps missing"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "SSD absent à confirmer",
+          "mots": [
+            "ssd manquant",
+            "ssd retiré",
+            "vendu sans ssd",
+            "livré sans ssd",
+            "zonder ssd",
+            "ssd verwijderd",
+            "ssd ontbreekt",
+            "missing ssd",
+            "ssd removed",
+            "no ssd included"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Batterie usée, fonctionnement secteur à confirmer",
+          "mots": [
+            "batterie usée",
+            "batterie faible",
+            "batterie tient plus",
+            "batterie autonomie faible",
+            "accu versleten",
+            "batterij versleten",
+            "batterij gaat snel leeg",
+            "battery worn",
+            "worn battery",
+            "battery has poor life",
+            "battery capacity low"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "dell latitude 5410 écran cassé",
+        "dell latitude 5410 scherm kapot"
+      ],
+      "verification": "Service Tag et photo du BIOS; écarter verrouillage BIOS/entreprise. Avec vidéo externe OK, demander la référence de la dalle ou pièce exactes."
+    },
+    {
+      "nom": "Dell Latitude 5420",
+      "famille": "pc",
+      "actif": true,
+      "variantes": [
+        "dell latitude 5420",
+        "latitude 5420",
+        "dell 5420 laptop",
+        "ordinateur portable latitude 5420"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement l'écran",
+        "vend uniquement le clavier",
+        "alleen het losse scherm",
+        "enkel het losse toetsenbord",
+        "replacement screen only",
+        "replacement keyboard only",
+        "batterie de remplacement seule",
+        "replacement battery only"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Dalle physiquement cassée",
+          "mots": [
+            "écran fissuré",
+            "écran cassé",
+            "dalle cassée",
+            "dalle fissurée",
+            "lcd fissuré",
+            "scherm gebarsten",
+            "scherm gebroken",
+            "lcd gebarsten",
+            "kapot scherm",
+            "cracked display",
+            "cracked screen",
+            "screen cracked",
+            "broken lcd"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Clavier ou touches physiquement endommagés",
+          "mots": [
+            "touches manquantes",
+            "clavier cassé",
+            "clavier touches cassées",
+            "toetsen ontbreken",
+            "gebroken toetsen",
+            "toetsenbord gebroken",
+            "missing keys",
+            "broken keys",
+            "keycaps missing"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "SSD absent à confirmer",
+          "mots": [
+            "ssd manquant",
+            "ssd retiré",
+            "vendu sans ssd",
+            "livré sans ssd",
+            "zonder ssd",
+            "ssd verwijderd",
+            "ssd ontbreekt",
+            "missing ssd",
+            "ssd removed",
+            "no ssd included"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Batterie usée, fonctionnement secteur à confirmer",
+          "mots": [
+            "batterie usée",
+            "batterie faible",
+            "batterie tient plus",
+            "batterie autonomie faible",
+            "accu versleten",
+            "batterij versleten",
+            "batterij gaat snel leeg",
+            "battery worn",
+            "worn battery",
+            "battery has poor life",
+            "battery capacity low"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "dell latitude 5420 écran cassé",
+        "dell latitude 5420 scherm kapot"
+      ],
+      "verification": "Service Tag et photo du BIOS; écarter verrouillage BIOS/entreprise. Avec vidéo externe OK, demander la référence de la dalle ou pièce exactes."
+    },
+    {
+      "nom": "Dell Latitude 5430",
+      "famille": "pc",
+      "actif": true,
+      "variantes": [
+        "dell latitude 5430",
+        "latitude 5430",
+        "dell 5430 laptop",
+        "ordinateur portable latitude 5430"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement l'écran",
+        "vend uniquement le clavier",
+        "alleen het losse scherm",
+        "enkel het losse toetsenbord",
+        "replacement screen only",
+        "replacement keyboard only",
+        "batterie de remplacement seule",
+        "replacement battery only"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Dalle physiquement cassée",
+          "mots": [
+            "écran fissuré",
+            "écran cassé",
+            "dalle cassée",
+            "dalle fissurée",
+            "lcd fissuré",
+            "scherm gebarsten",
+            "scherm gebroken",
+            "lcd gebarsten",
+            "kapot scherm",
+            "cracked display",
+            "cracked screen",
+            "screen cracked",
+            "broken lcd"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Clavier ou touches physiquement endommagés",
+          "mots": [
+            "touches manquantes",
+            "clavier cassé",
+            "clavier touches cassées",
+            "toetsen ontbreken",
+            "gebroken toetsen",
+            "toetsenbord gebroken",
+            "missing keys",
+            "broken keys",
+            "keycaps missing"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "SSD absent à confirmer",
+          "mots": [
+            "ssd manquant",
+            "ssd retiré",
+            "vendu sans ssd",
+            "livré sans ssd",
+            "zonder ssd",
+            "ssd verwijderd",
+            "ssd ontbreekt",
+            "missing ssd",
+            "ssd removed",
+            "no ssd included"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Batterie usée, fonctionnement secteur à confirmer",
+          "mots": [
+            "batterie usée",
+            "batterie faible",
+            "batterie tient plus",
+            "batterie autonomie faible",
+            "accu versleten",
+            "batterij versleten",
+            "batterij gaat snel leeg",
+            "battery worn",
+            "worn battery",
+            "battery has poor life",
+            "battery capacity low"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "dell latitude 5430 écran cassé",
+        "dell latitude 5430 scherm kapot"
+      ],
+      "verification": "Service Tag et photo du BIOS; écarter verrouillage BIOS/entreprise. Avec vidéo externe OK, demander la référence de la dalle ou pièce exactes."
+    },
+    {
+      "nom": "HP EliteBook 840 G5",
+      "famille": "pc",
+      "actif": true,
+      "variantes": [
+        "elitebook 840 g5",
+        "hp elitebook 840 g5",
+        "hp 840 g5",
+        "elitebook 840g5",
+        "elitebook 840 generatie 5",
+        "elitebook 840 génération 5"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement l'écran",
+        "vend uniquement le clavier",
+        "alleen het losse scherm",
+        "enkel het losse toetsenbord",
+        "replacement screen only",
+        "replacement keyboard only",
+        "batterie de remplacement seule",
+        "replacement battery only"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Dalle physiquement cassée",
+          "mots": [
+            "écran fissuré",
+            "écran cassé",
+            "dalle cassée",
+            "dalle fissurée",
+            "lcd fissuré",
+            "scherm gebarsten",
+            "scherm gebroken",
+            "lcd gebarsten",
+            "kapot scherm",
+            "cracked display",
+            "cracked screen",
+            "screen cracked",
+            "broken lcd"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Clavier ou touches physiquement endommagés",
+          "mots": [
+            "touches manquantes",
+            "clavier cassé",
+            "clavier touches cassées",
+            "toetsen ontbreken",
+            "gebroken toetsen",
+            "toetsenbord gebroken",
+            "missing keys",
+            "broken keys",
+            "keycaps missing"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "SSD absent à confirmer",
+          "mots": [
+            "ssd manquant",
+            "ssd retiré",
+            "vendu sans ssd",
+            "livré sans ssd",
+            "zonder ssd",
+            "ssd verwijderd",
+            "ssd ontbreekt",
+            "missing ssd",
+            "ssd removed",
+            "no ssd included"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Batterie usée, fonctionnement secteur à confirmer",
+          "mots": [
+            "batterie usée",
+            "batterie faible",
+            "batterie tient plus",
+            "batterie autonomie faible",
+            "accu versleten",
+            "batterij versleten",
+            "batterij gaat snel leeg",
+            "battery worn",
+            "worn battery",
+            "battery has poor life",
+            "battery capacity low"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "elitebook 840 g5 écran cassé",
+        "elitebook 840 g5 scherm kapot"
+      ],
+      "verification": "Photo SKU complet et BIOS accessible. Vérifier sur secteur et écran externe; devis avec la référence exacte du composant, pas seulement 840."
+    },
+    {
+      "nom": "HP EliteBook 840 G6",
+      "famille": "pc",
+      "actif": true,
+      "variantes": [
+        "elitebook 840 g6",
+        "hp elitebook 840 g6",
+        "hp 840 g6",
+        "elitebook 840g6",
+        "elitebook 840 generatie 6",
+        "elitebook 840 génération 6"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement l'écran",
+        "vend uniquement le clavier",
+        "alleen het losse scherm",
+        "enkel het losse toetsenbord",
+        "replacement screen only",
+        "replacement keyboard only",
+        "batterie de remplacement seule",
+        "replacement battery only"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Dalle physiquement cassée",
+          "mots": [
+            "écran fissuré",
+            "écran cassé",
+            "dalle cassée",
+            "dalle fissurée",
+            "lcd fissuré",
+            "scherm gebarsten",
+            "scherm gebroken",
+            "lcd gebarsten",
+            "kapot scherm",
+            "cracked display",
+            "cracked screen",
+            "screen cracked",
+            "broken lcd"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Clavier ou touches physiquement endommagés",
+          "mots": [
+            "touches manquantes",
+            "clavier cassé",
+            "clavier touches cassées",
+            "toetsen ontbreken",
+            "gebroken toetsen",
+            "toetsenbord gebroken",
+            "missing keys",
+            "broken keys",
+            "keycaps missing"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "SSD absent à confirmer",
+          "mots": [
+            "ssd manquant",
+            "ssd retiré",
+            "vendu sans ssd",
+            "livré sans ssd",
+            "zonder ssd",
+            "ssd verwijderd",
+            "ssd ontbreekt",
+            "missing ssd",
+            "ssd removed",
+            "no ssd included"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Batterie usée, fonctionnement secteur à confirmer",
+          "mots": [
+            "batterie usée",
+            "batterie faible",
+            "batterie tient plus",
+            "batterie autonomie faible",
+            "accu versleten",
+            "batterij versleten",
+            "batterij gaat snel leeg",
+            "battery worn",
+            "worn battery",
+            "battery has poor life",
+            "battery capacity low"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "elitebook 840 g6 écran cassé",
+        "elitebook 840 g6 scherm kapot"
+      ],
+      "verification": "Photo SKU complet et BIOS accessible. Vérifier sur secteur et écran externe; devis avec la référence exacte du composant, pas seulement 840."
+    },
+    {
+      "nom": "HP EliteBook 840 G7",
+      "famille": "pc",
+      "actif": true,
+      "variantes": [
+        "elitebook 840 g7",
+        "hp elitebook 840 g7",
+        "hp 840 g7",
+        "elitebook 840g7",
+        "elitebook 840 generatie 7",
+        "elitebook 840 génération 7"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement l'écran",
+        "vend uniquement le clavier",
+        "alleen het losse scherm",
+        "enkel het losse toetsenbord",
+        "replacement screen only",
+        "replacement keyboard only",
+        "batterie de remplacement seule",
+        "replacement battery only"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Dalle physiquement cassée",
+          "mots": [
+            "écran fissuré",
+            "écran cassé",
+            "dalle cassée",
+            "dalle fissurée",
+            "lcd fissuré",
+            "scherm gebarsten",
+            "scherm gebroken",
+            "lcd gebarsten",
+            "kapot scherm",
+            "cracked display",
+            "cracked screen",
+            "screen cracked",
+            "broken lcd"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Clavier ou touches physiquement endommagés",
+          "mots": [
+            "touches manquantes",
+            "clavier cassé",
+            "clavier touches cassées",
+            "toetsen ontbreken",
+            "gebroken toetsen",
+            "toetsenbord gebroken",
+            "missing keys",
+            "broken keys",
+            "keycaps missing"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "SSD absent à confirmer",
+          "mots": [
+            "ssd manquant",
+            "ssd retiré",
+            "vendu sans ssd",
+            "livré sans ssd",
+            "zonder ssd",
+            "ssd verwijderd",
+            "ssd ontbreekt",
+            "missing ssd",
+            "ssd removed",
+            "no ssd included"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Batterie usée, fonctionnement secteur à confirmer",
+          "mots": [
+            "batterie usée",
+            "batterie faible",
+            "batterie tient plus",
+            "batterie autonomie faible",
+            "accu versleten",
+            "batterij versleten",
+            "batterij gaat snel leeg",
+            "battery worn",
+            "worn battery",
+            "battery has poor life",
+            "battery capacity low"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "elitebook 840 g7 écran cassé",
+        "elitebook 840 g7 scherm kapot"
+      ],
+      "verification": "Photo SKU complet et BIOS accessible. Vérifier sur secteur et écran externe; devis avec la référence exacte du composant, pas seulement 840."
+    },
+    {
+      "nom": "HP EliteBook 840 G8",
+      "famille": "pc",
+      "actif": true,
+      "variantes": [
+        "elitebook 840 g8",
+        "hp elitebook 840 g8",
+        "hp 840 g8",
+        "elitebook 840g8",
+        "elitebook 840 generatie 8",
+        "elitebook 840 génération 8"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement l'écran",
+        "vend uniquement le clavier",
+        "alleen het losse scherm",
+        "enkel het losse toetsenbord",
+        "replacement screen only",
+        "replacement keyboard only",
+        "batterie de remplacement seule",
+        "replacement battery only"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Dalle physiquement cassée",
+          "mots": [
+            "écran fissuré",
+            "écran cassé",
+            "dalle cassée",
+            "dalle fissurée",
+            "lcd fissuré",
+            "scherm gebarsten",
+            "scherm gebroken",
+            "lcd gebarsten",
+            "kapot scherm",
+            "cracked display",
+            "cracked screen",
+            "screen cracked",
+            "broken lcd"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Clavier ou touches physiquement endommagés",
+          "mots": [
+            "touches manquantes",
+            "clavier cassé",
+            "clavier touches cassées",
+            "toetsen ontbreken",
+            "gebroken toetsen",
+            "toetsenbord gebroken",
+            "missing keys",
+            "broken keys",
+            "keycaps missing"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "SSD absent à confirmer",
+          "mots": [
+            "ssd manquant",
+            "ssd retiré",
+            "vendu sans ssd",
+            "livré sans ssd",
+            "zonder ssd",
+            "ssd verwijderd",
+            "ssd ontbreekt",
+            "missing ssd",
+            "ssd removed",
+            "no ssd included"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Batterie usée, fonctionnement secteur à confirmer",
+          "mots": [
+            "batterie usée",
+            "batterie faible",
+            "batterie tient plus",
+            "batterie autonomie faible",
+            "accu versleten",
+            "batterij versleten",
+            "batterij gaat snel leeg",
+            "battery worn",
+            "worn battery",
+            "battery has poor life",
+            "battery capacity low"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "elitebook 840 g8 écran cassé",
+        "elitebook 840 g8 scherm kapot"
+      ],
+      "verification": "Photo SKU complet et BIOS accessible. Vérifier sur secteur et écran externe; devis avec la référence exacte du composant, pas seulement 840."
+    },
+    {
+      "nom": "MacBook Air 13 M1 A2337",
+      "famille": "mac",
+      "actif": true,
+      "variantes": [
+        "macbook air a2337",
+        "a2337",
+        "macbook a2337",
+        "apple a2337"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement l'écran",
+        "vend uniquement le clavier",
+        "alleen het losse scherm",
+        "enkel het losse toetsenbord",
+        "replacement screen only",
+        "replacement keyboard only",
+        "batterie de remplacement seule",
+        "replacement battery only"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Dalle physiquement cassée",
+          "mots": [
+            "écran fissuré",
+            "écran cassé",
+            "dalle cassée",
+            "dalle fissurée",
+            "lcd fissuré",
+            "scherm gebarsten",
+            "scherm gebroken",
+            "lcd gebarsten",
+            "kapot scherm",
+            "cracked display",
+            "cracked screen",
+            "screen cracked",
+            "broken lcd"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "macbook a2337 écran cassé",
+        "macbook a2337 scherm gebarsten"
+      ],
+      "verification": "Photo du code A et infos système. Image externe après démarrage; confirmer absence iCloud/MDM et devis d'écran complet sur numéro de série."
+    },
+    {
+      "nom": "MacBook Air 13 M2 A2681",
+      "famille": "mac",
+      "actif": true,
+      "variantes": [
+        "macbook air a2681",
+        "a2681",
+        "macbook a2681",
+        "apple a2681"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement l'écran",
+        "vend uniquement le clavier",
+        "alleen het losse scherm",
+        "enkel het losse toetsenbord",
+        "replacement screen only",
+        "replacement keyboard only",
+        "batterie de remplacement seule",
+        "replacement battery only"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Dalle physiquement cassée",
+          "mots": [
+            "écran fissuré",
+            "écran cassé",
+            "dalle cassée",
+            "dalle fissurée",
+            "lcd fissuré",
+            "scherm gebarsten",
+            "scherm gebroken",
+            "lcd gebarsten",
+            "kapot scherm",
+            "cracked display",
+            "cracked screen",
+            "screen cracked",
+            "broken lcd"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "macbook a2681 écran cassé",
+        "macbook a2681 scherm gebarsten"
+      ],
+      "verification": "Photo du code A et infos système. Image externe après démarrage; confirmer absence iCloud/MDM et devis d'écran complet sur numéro de série."
+    },
+    {
+      "nom": "MacBook Air 15 M2 A2941",
+      "famille": "mac",
+      "actif": true,
+      "variantes": [
+        "macbook air a2941",
+        "a2941",
+        "macbook a2941",
+        "apple a2941"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement l'écran",
+        "vend uniquement le clavier",
+        "alleen het losse scherm",
+        "enkel het losse toetsenbord",
+        "replacement screen only",
+        "replacement keyboard only",
+        "batterie de remplacement seule",
+        "replacement battery only"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Dalle physiquement cassée",
+          "mots": [
+            "écran fissuré",
+            "écran cassé",
+            "dalle cassée",
+            "dalle fissurée",
+            "lcd fissuré",
+            "scherm gebarsten",
+            "scherm gebroken",
+            "lcd gebarsten",
+            "kapot scherm",
+            "cracked display",
+            "cracked screen",
+            "screen cracked",
+            "broken lcd"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "macbook a2941 écran cassé",
+        "macbook a2941 scherm gebarsten"
+      ],
+      "verification": "Photo du code A et infos système. Image externe après démarrage; confirmer absence iCloud/MDM et devis d'écran complet sur numéro de série."
+    },
+    {
+      "nom": "MacBook Air 13 M3 A3113",
+      "famille": "mac",
+      "actif": true,
+      "variantes": [
+        "macbook air a3113",
+        "a3113",
+        "macbook a3113",
+        "apple a3113"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement l'écran",
+        "vend uniquement le clavier",
+        "alleen het losse scherm",
+        "enkel het losse toetsenbord",
+        "replacement screen only",
+        "replacement keyboard only",
+        "batterie de remplacement seule",
+        "replacement battery only"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Dalle physiquement cassée",
+          "mots": [
+            "écran fissuré",
+            "écran cassé",
+            "dalle cassée",
+            "dalle fissurée",
+            "lcd fissuré",
+            "scherm gebarsten",
+            "scherm gebroken",
+            "lcd gebarsten",
+            "kapot scherm",
+            "cracked display",
+            "cracked screen",
+            "screen cracked",
+            "broken lcd"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "macbook a3113 écran cassé",
+        "macbook a3113 scherm gebarsten"
+      ],
+      "verification": "Photo du code A et infos système. Image externe après démarrage; confirmer absence iCloud/MDM et devis d'écran complet sur numéro de série."
+    },
+    {
+      "nom": "MacBook Pro 14 A2442",
+      "famille": "mac",
+      "actif": true,
+      "variantes": [
+        "macbook pro a2442",
+        "a2442",
+        "macbook a2442",
+        "apple a2442"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement l'écran",
+        "vend uniquement le clavier",
+        "alleen het losse scherm",
+        "enkel het losse toetsenbord",
+        "replacement screen only",
+        "replacement keyboard only",
+        "batterie de remplacement seule",
+        "replacement battery only"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Dalle physiquement cassée",
+          "mots": [
+            "écran fissuré",
+            "écran cassé",
+            "dalle cassée",
+            "dalle fissurée",
+            "lcd fissuré",
+            "scherm gebarsten",
+            "scherm gebroken",
+            "lcd gebarsten",
+            "kapot scherm",
+            "cracked display",
+            "cracked screen",
+            "screen cracked",
+            "broken lcd"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "macbook a2442 écran cassé",
+        "macbook a2442 scherm gebarsten"
+      ],
+      "verification": "Photo du code A et infos système. Image externe après démarrage; confirmer absence iCloud/MDM et devis d'écran complet sur numéro de série."
+    },
+    {
+      "nom": "MacBook Pro 14 A2779",
+      "famille": "mac",
+      "actif": true,
+      "variantes": [
+        "macbook pro a2779",
+        "a2779",
+        "macbook a2779",
+        "apple a2779"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement l'écran",
+        "vend uniquement le clavier",
+        "alleen het losse scherm",
+        "enkel het losse toetsenbord",
+        "replacement screen only",
+        "replacement keyboard only",
+        "batterie de remplacement seule",
+        "replacement battery only"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Dalle physiquement cassée",
+          "mots": [
+            "écran fissuré",
+            "écran cassé",
+            "dalle cassée",
+            "dalle fissurée",
+            "lcd fissuré",
+            "scherm gebarsten",
+            "scherm gebroken",
+            "lcd gebarsten",
+            "kapot scherm",
+            "cracked display",
+            "cracked screen",
+            "screen cracked",
+            "broken lcd"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "macbook a2779 écran cassé",
+        "macbook a2779 scherm gebarsten"
+      ],
+      "verification": "Photo du code A et infos système. Image externe après démarrage; confirmer absence iCloud/MDM et devis d'écran complet sur numéro de série."
+    },
+    {
+      "nom": "Nintendo Switch V1 HAC-001",
+      "famille": "console",
+      "actif": true,
+      "variantes": [
+        "hac-001",
+        "hac 001",
+        "switch v1",
+        "nintendo switch v1",
+        "switch eerste generatie"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement le dock",
+        "vend uniquement la manette",
+        "uniquement le boîtier vide",
+        "enkel de losse houder",
+        "alleen de losse controller",
+        "replacement shell only",
+        "replacement joy con only",
+        "hac 001 01",
+        "switch v2",
+        "switch lite",
+        "switch oled",
+        "hdh 001",
+        "heg 001"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Lecture des cartouches uniquement",
+          "mots": [
+            "ne lit plus les cartouches",
+            "ne lit pas les cartouches",
+            "lecteur cartouche hs",
+            "lecteur de cartouches hs",
+            "leest geen cartridges",
+            "gamekaartlezer defect",
+            "leest geen gamekaarten",
+            "game card reader faulty",
+            "does not read game cards",
+            "cartridge reader faulty"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Dalle physiquement cassée",
+          "mots": [
+            "écran fissuré",
+            "écran cassé",
+            "dalle cassée",
+            "dalle fissurée",
+            "lcd fissuré",
+            "scherm gebarsten",
+            "scherm gebroken",
+            "lcd gebarsten",
+            "kapot scherm",
+            "cracked display",
+            "cracked screen",
+            "screen cracked",
+            "broken lcd"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "switch hac-001 lecteur cartouche hs",
+        "switch v1 gamekaartlezer defect"
+      ],
+      "verification": "Photo étiquette modèle et vidéo du démarrage, des contrôles et d'un autre jeu physique testé. Confirmer la pièce réparable sans soudure sur cette révision et aucun liquide."
+    },
+    {
+      "nom": "Nintendo Switch V2 HAC-001(-01)",
+      "famille": "console",
+      "actif": true,
+      "variantes": [
+        "hac-001(-01)",
+        "hac-001-01",
+        "hac 001 01",
+        "switch v2",
+        "nintendo switch v2",
+        "switch tweede generatie"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement le dock",
+        "vend uniquement la manette",
+        "uniquement le boîtier vide",
+        "enkel de losse houder",
+        "alleen de losse controller",
+        "replacement shell only",
+        "replacement joy con only",
+        "switch lite",
+        "switch oled",
+        "hdh 001",
+        "heg 001"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Lecture des cartouches uniquement",
+          "mots": [
+            "ne lit plus les cartouches",
+            "ne lit pas les cartouches",
+            "lecteur cartouche hs",
+            "lecteur de cartouches hs",
+            "leest geen cartridges",
+            "gamekaartlezer defect",
+            "leest geen gamekaarten",
+            "game card reader faulty",
+            "does not read game cards",
+            "cartridge reader faulty"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Dalle physiquement cassée",
+          "mots": [
+            "écran fissuré",
+            "écran cassé",
+            "dalle cassée",
+            "dalle fissurée",
+            "lcd fissuré",
+            "scherm gebarsten",
+            "scherm gebroken",
+            "lcd gebarsten",
+            "kapot scherm",
+            "cracked display",
+            "cracked screen",
+            "screen cracked",
+            "broken lcd"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "switch v2 lecteur cartouche hs",
+        "switch v2 gamekaartlezer defect"
+      ],
+      "verification": "Photo étiquette modèle et vidéo du démarrage, des contrôles et d'un autre jeu physique testé. Confirmer la pièce réparable sans soudure sur cette révision et aucun liquide."
+    },
+    {
+      "nom": "Nintendo Switch Lite HDH-001",
+      "famille": "console",
+      "actif": true,
+      "variantes": [
+        "switch lite",
+        "nintendo switch lite",
+        "hdh-001",
+        "hdh 001",
+        "switch lite spelcomputer"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement le dock",
+        "vend uniquement la manette",
+        "uniquement le boîtier vide",
+        "enkel de losse houder",
+        "alleen de losse controller",
+        "replacement shell only",
+        "replacement joy con only"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Stick analogique avec dérive",
+          "mots": [
+            "joystick drift",
+            "stick drift",
+            "dérive joystick",
+            "stick dérive",
+            "analoge stick drift",
+            "stick wijkt af",
+            "joycon drift"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Dalle physiquement cassée",
+          "mots": [
+            "écran fissuré",
+            "écran cassé",
+            "dalle cassée",
+            "dalle fissurée",
+            "lcd fissuré",
+            "scherm gebarsten",
+            "scherm gebroken",
+            "lcd gebarsten",
+            "kapot scherm",
+            "cracked display",
+            "cracked screen",
+            "screen cracked",
+            "broken lcd"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "switch lite stick drift",
+        "switch lite scherm gebarsten"
+      ],
+      "verification": "Vidéo du menu de calibration, jeu testé et photo HDH-001. Vérifier que la panne est limitée au stick ou à la dalle avant devis."
+    },
+    {
+      "nom": "Nintendo Switch OLED HEG-001",
+      "famille": "console",
+      "actif": true,
+      "variantes": [
+        "heg-001",
+        "heg 001",
+        "switch oled heg 001",
+        "nintendo switch oled heg 001"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement le dock",
+        "vend uniquement la manette",
+        "uniquement le boîtier vide",
+        "enkel de losse houder",
+        "alleen de losse controller",
+        "replacement shell only",
+        "replacement joy con only"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Lecture des cartouches uniquement",
+          "mots": [
+            "ne lit plus les cartouches",
+            "ne lit pas les cartouches",
+            "lecteur cartouche hs",
+            "lecteur de cartouches hs",
+            "leest geen cartridges",
+            "gamekaartlezer defect",
+            "leest geen gamekaarten",
+            "game card reader faulty",
+            "does not read game cards",
+            "cartridge reader faulty"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Dalle physiquement cassée",
+          "mots": [
+            "écran fissuré",
+            "écran cassé",
+            "dalle cassée",
+            "dalle fissurée",
+            "lcd fissuré",
+            "scherm gebarsten",
+            "scherm gebroken",
+            "lcd gebarsten",
+            "kapot scherm",
+            "cracked display",
+            "cracked screen",
+            "screen cracked",
+            "broken lcd"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "switch oled heg-001 lecteur cartouche hs",
+        "switch oled heg-001 scherm gebarsten"
+      ],
+      "verification": "Photo étiquette modèle et vidéo du démarrage, des contrôles et d'un autre jeu physique testé. Confirmer la pièce réparable sans soudure sur cette révision et aucun liquide."
+    },
+    {
+      "nom": "Steam Deck LCD 256 Go",
+      "famille": "console",
+      "actif": true,
+      "variantes": [
+        "steam deck lcd 256",
+        "steam deck 256 gb lcd",
+        "steam deck 256gb lcd",
+        "steam deck lcd 256gb"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement le dock",
+        "vend uniquement la manette",
+        "uniquement le boîtier vide",
+        "enkel de losse houder",
+        "alleen de losse controller",
+        "replacement shell only",
+        "replacement joy con only",
+        "steam deck oled"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "SSD absent à confirmer",
+          "mots": [
+            "ssd manquant",
+            "ssd retiré",
+            "vendu sans ssd",
+            "livré sans ssd",
+            "zonder ssd",
+            "ssd verwijderd",
+            "ssd ontbreekt",
+            "missing ssd",
+            "ssd removed",
+            "no ssd included"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "steam deck lcd 256 sans ssd",
+        "steam deck lcd 256 zonder ssd"
+      ],
+      "verification": "Preuve écran LCD et identité d'origine; vidéo BIOS/boot externe. Vérifier format SSD et connecteur, commandes et ventilation; pas de panne de charge."
+    },
+    {
+      "nom": "ASUS ROG Ally Z1 Extreme",
+      "famille": "console",
+      "actif": true,
+      "variantes": [
+        "rog ally z1 extreme",
+        "asus rog ally z1 extreme",
+        "ally z1 extreme rc71l",
+        "rc71l z1 extreme"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement le dock",
+        "vend uniquement la manette",
+        "uniquement le boîtier vide",
+        "enkel de losse houder",
+        "alleen de losse controller",
+        "replacement shell only",
+        "replacement joy con only",
+        "rog ally x"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "SSD absent à confirmer",
+          "mots": [
+            "ssd manquant",
+            "ssd retiré",
+            "vendu sans ssd",
+            "livré sans ssd",
+            "zonder ssd",
+            "ssd verwijderd",
+            "ssd ontbreekt",
+            "missing ssd",
+            "ssd removed",
+            "no ssd included"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "rog ally z1 extreme sans ssd",
+        "rog ally z1 extreme zonder ssd"
+      ],
+      "verification": "Vidéo BIOS montrant Z1 Extreme et démarrage USB; s'assurer que le SSD est simplement absent, tester commandes et charge normale."
+    },
+    {
+      "nom": "Shure MV6",
+      "famille": "audio",
+      "actif": true,
+      "variantes": [
+        "shure mv6",
+        "shure mv6 usb",
+        "mv6 micro usb",
+        "mv6 usb microfoon"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement le câble",
+        "vend uniquement le pied",
+        "enkel de losse kabel",
+        "alleen de losse standaard",
+        "replacement cable only",
+        "replacement stand only"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Câble USB absent ou abîmé",
+          "mots": [
+            "câble usb manquant",
+            "vendu sans câble usb",
+            "câble usb cassé",
+            "zonder usb kabel",
+            "usb kabel ontbreekt",
+            "usb kabel gebroken",
+            "missing usb cable",
+            "no usb cable included",
+            "broken usb cable"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Pied ou support physique manquant",
+          "mots": [
+            "pied manquant",
+            "vendu sans pied",
+            "support de table manquant",
+            "zonder voet",
+            "standaard ontbreekt",
+            "voet ontbreekt",
+            "missing stand",
+            "no stand included",
+            "missing desk stand"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "shure mv6 sans câble usb",
+        "shure mv6 zonder usb kabel"
+      ],
+      "verification": "Demander un enregistrement Windows/macOS avec câble connu conforme et prise non branlante. Acheter seulement si câble ou pied manquant, micro reconnu."
+    },
+    {
+      "nom": "Beyerdynamic FOX",
+      "famille": "audio",
+      "actif": true,
+      "variantes": [
+        "beyerdynamic fox",
+        "beyerdynamic fox usb",
+        "fox micro usb beyerdynamic",
+        "fox usb microfoon beyerdynamic"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement le câble",
+        "vend uniquement le pied",
+        "enkel de losse kabel",
+        "alleen de losse standaard",
+        "replacement cable only",
+        "replacement stand only"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Câble USB absent ou abîmé",
+          "mots": [
+            "câble usb manquant",
+            "vendu sans câble usb",
+            "câble usb cassé",
+            "zonder usb kabel",
+            "usb kabel ontbreekt",
+            "usb kabel gebroken",
+            "missing usb cable",
+            "no usb cable included",
+            "broken usb cable"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Pied ou support physique manquant",
+          "mots": [
+            "pied manquant",
+            "vendu sans pied",
+            "support de table manquant",
+            "zonder voet",
+            "standaard ontbreekt",
+            "voet ontbreekt",
+            "missing stand",
+            "no stand included",
+            "missing desk stand"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "beyerdynamic fox sans câble usb",
+        "beyerdynamic fox zonder usb kabel"
+      ],
+      "verification": "Demander un enregistrement Windows/macOS avec câble connu conforme et prise non branlante. Acheter seulement si câble ou pied manquant, micro reconnu."
+    },
+    {
+      "nom": "GoPro HERO12 Black",
+      "famille": "photo",
+      "actif": true,
+      "variantes": [
+        "gopro hero12 black",
+        "gopro hero 12 black",
+        "hero12 black",
+        "hero 12 black actioncam"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement la batterie",
+        "vend uniquement la trappe",
+        "enkel de losse accu",
+        "alleen het losse batterijklepje",
+        "replacement battery only",
+        "replacement door only",
+        "housing only"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Batterie amovible absente ou usée",
+          "mots": [
+            "vendu sans batterie",
+            "livré sans batterie",
+            "batterie manquante",
+            "batterie usée",
+            "zonder accu",
+            "zonder batterij",
+            "accu ontbreekt",
+            "accu versleten",
+            "missing battery",
+            "no battery included",
+            "worn battery"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Trappe absente ou cassée",
+          "mots": [
+            "trappe batterie manquante",
+            "trappe batterie cassée",
+            "cache batterie manquant",
+            "accuklep ontbreekt",
+            "batterijklep ontbreekt",
+            "accuklep gebroken",
+            "battery door missing",
+            "missing battery door",
+            "battery door broken"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "gopro hero12 black sans batterie",
+        "gopro hero12 black zonder accu"
+      ],
+      "verification": "Exiger vidéo enregistrement/relecture avec batterie connue et essai micro/écran/SD. Devis de la batterie ou trappe exacte. Pas de preuve d'étanchéité."
+    },
+    {
+      "nom": "GoPro HERO13 Black",
+      "famille": "photo",
+      "actif": true,
+      "variantes": [
+        "gopro hero13 black",
+        "gopro hero 13 black",
+        "hero13 black",
+        "hero 13 black actioncam"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement la batterie",
+        "vend uniquement la trappe",
+        "enkel de losse accu",
+        "alleen het losse batterijklepje",
+        "replacement battery only",
+        "replacement door only",
+        "housing only"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Batterie amovible absente ou usée",
+          "mots": [
+            "vendu sans batterie",
+            "livré sans batterie",
+            "batterie manquante",
+            "batterie usée",
+            "zonder accu",
+            "zonder batterij",
+            "accu ontbreekt",
+            "accu versleten",
+            "missing battery",
+            "no battery included",
+            "worn battery"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Trappe absente ou cassée",
+          "mots": [
+            "trappe batterie manquante",
+            "trappe batterie cassée",
+            "cache batterie manquant",
+            "accuklep ontbreekt",
+            "batterijklep ontbreekt",
+            "accuklep gebroken",
+            "battery door missing",
+            "missing battery door",
+            "battery door broken"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "gopro hero13 black sans batterie",
+        "gopro hero13 black zonder accu"
+      ],
+      "verification": "Exiger vidéo enregistrement/relecture avec batterie connue et essai micro/écran/SD. Devis de la batterie ou trappe exacte. Pas de preuve d'étanchéité."
+    },
+    {
+      "nom": "DJI Osmo Action 4",
+      "famille": "photo",
+      "actif": true,
+      "variantes": [
+        "dji osmo action 4",
+        "dji action 4",
+        "osmo action 4",
+        "osmo action 4 actioncam"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement la batterie",
+        "vend uniquement la trappe",
+        "enkel de losse accu",
+        "alleen het losse batterijklepje",
+        "replacement battery only",
+        "replacement door only",
+        "housing only"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Batterie amovible absente ou usée",
+          "mots": [
+            "vendu sans batterie",
+            "livré sans batterie",
+            "batterie manquante",
+            "batterie usée",
+            "zonder accu",
+            "zonder batterij",
+            "accu ontbreekt",
+            "accu versleten",
+            "missing battery",
+            "no battery included",
+            "worn battery"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Trappe absente ou cassée",
+          "mots": [
+            "trappe batterie manquante",
+            "trappe batterie cassée",
+            "cache batterie manquant",
+            "accuklep ontbreekt",
+            "batterijklep ontbreekt",
+            "accuklep gebroken",
+            "battery door missing",
+            "missing battery door",
+            "battery door broken"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "dji osmo action 4 sans batterie",
+        "dji osmo action 4 zonder accu"
+      ],
+      "verification": "Exiger vidéo enregistrement/relecture avec batterie connue et essai micro/écran/SD. Devis de la batterie ou trappe exacte. Pas de preuve d'étanchéité."
+    },
+    {
+      "nom": "DJI Osmo Action 5 Pro",
+      "famille": "photo",
+      "actif": true,
+      "variantes": [
+        "dji osmo action 5 pro",
+        "dji action 5 pro",
+        "osmo action 5 pro",
+        "osmo action 5 pro actioncam"
+      ],
+      "exclure": [
+        "vend uniquement la pièce détachée",
+        "vente de pièces détachées uniquement",
+        "enkel het losse onderdeel",
+        "only the spare part",
+        "spare part only",
+        "vend uniquement la batterie",
+        "vend uniquement la trappe",
+        "enkel de losse accu",
+        "alleen het losse batterijklepje",
+        "replacement battery only",
+        "replacement door only",
+        "housing only"
+      ],
+      "revente_prudente": null,
+      "pannes": [
+        {
+          "nom": "Batterie amovible absente ou usée",
+          "mots": [
+            "vendu sans batterie",
+            "livré sans batterie",
+            "batterie manquante",
+            "batterie usée",
+            "zonder accu",
+            "zonder batterij",
+            "accu ontbreekt",
+            "accu versleten",
+            "missing battery",
+            "no battery included",
+            "worn battery"
+          ],
+          "piece": null,
+          "composants": []
+        },
+        {
+          "nom": "Trappe absente ou cassée",
+          "mots": [
+            "trappe batterie manquante",
+            "trappe batterie cassée",
+            "cache batterie manquant",
+            "accuklep ontbreekt",
+            "batterijklep ontbreekt",
+            "accuklep gebroken",
+            "battery door missing",
+            "missing battery door",
+            "battery door broken"
+          ],
+          "piece": null,
+          "composants": []
+        }
+      ],
+      "recherches": [
+        "dji osmo action 5 pro sans batterie",
+        "dji osmo action 5 pro zonder accu"
+      ],
+      "verification": "Exiger vidéo enregistrement/relecture avec batterie connue et essai micro/écran/SD. Devis de la batterie ou trappe exacte. Pas de preuve d'étanchéité."
     }
   ]
 }
