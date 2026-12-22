@@ -12,8 +12,12 @@ import unicodedata
 from functools import lru_cache
 
 
-CLASSIFIER_SCHEMA = 4
+CLASSIFIER_SCHEMA = 5
 TOKEN_RE = re.compile(r"[a-z0-9]+")
+# « PlayStation 5 », « playstation5 », « Play Station 4 » : les règles du
+# catalogue exigent la forme courte (ps5, ps4…). Sans cette réécriture, une
+# annonce titrée avec le nom complet n'était jamais reconnue.
+PLAYSTATION_NUMBER_RE = re.compile(r"\bplay ?station ?([1-5])\b")
 
 
 def _plain(value: object) -> str:
@@ -144,7 +148,7 @@ def _unique_best(token: str, candidates):
 
 @lru_cache(maxsize=16384)
 def _canonicalize_cached(value: str, vocabulary: tuple[str, ...]) -> str:
-    tokens = _plain(value).split()
+    tokens = PLAYSTATION_NUMBER_RE.sub(r"ps\1", _plain(value)).split()
     if not tokens or not vocabulary:
         return " ".join(tokens)
 

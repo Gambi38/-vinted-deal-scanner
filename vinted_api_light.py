@@ -546,6 +546,7 @@ def convert_target_product(entry):
         "suspicious_below": float(entry.get("suspicious_below", 0) or 0),
         "allow_loose": bool(entry.get("allow_loose", False)),
         "manual_review": bool(entry.get("manual_review", False)),
+        "console_words_only": bool(entry.get("console_words_only", False)),
         "bundle_min_items": int(entry.get("bundle_min_items", 0) or 0),
         "identity_any": list(entry.get("identity_any", [])),
         "match_groups": list(entry.get("match_groups", [])),
@@ -1490,6 +1491,19 @@ CONSOLE_LISTING_SUFFIX_WORDS = frozenset((
     "stockage", "ssd", "hdd", "to", "tb", "go", "gb", "512", "500",
     "256", "128", "64", "32", "1", "2", "jailbreak", "moddee",
     "moddée", "craquee", "craquée",
+    # Couleurs dans les autres langues des annonces belges et européennes.
+    "zwart", "wit", "grijs", "schwarz", "weiss", "nero", "bianco", "negra", "blanca",
+))
+# « 1tb », « 500go », « 825gb » : une capacité, pas le nom d'un jeu.
+STORAGE_SIZE_RE = re.compile(r"\d+(?:tb|to|gb|go)")
+# Mots tolérés dans le titre d'une règle « modèle à confirmer » : en dehors
+# d'eux, le titre parle d'autre chose (« Football Manager Console – PS5 »).
+CONSOLE_TITLE_FILLER_WORDS = frozenset((
+    "sony", "microsoft", "nintendo", "playstation", "xbox", "ps5", "ps4", "3ds",
+    "de", "du", "la", "le", "et", "en", "met", "mit", "with", "and", "y", "e",
+    "vends", "vend", "vendo", "venta", "verkaufe", "te", "koop", "a", "vendre",
+    "nieuw", "nuevo", "nueva", "nuova", "usato", "usada", "gebruikt", "tbe", "ttbe",
+    "tres", "très", "nickel", "propre", "fonctionne", "werkt", "funciona", "funziona",
 ))
 
 
@@ -1600,10 +1614,25 @@ def _console_platform_followed_by_product_name(title, rule):
             return False
         if any(
             not word.isdigit() and word not in CONSOLE_LISTING_SUFFIX_WORDS
+            and not STORAGE_SIZE_RE.fullmatch(word)
             for word in words
         ):
             return True
     return False
+
+
+def _title_has_only_console_words(title, rule):
+    """Vrai si chaque mot du titre décrit la console (plateforme, couleur,
+    capacité, état, accessoires fournis) et rien d'autre."""
+    from product_classifier import canonicalize_product_title
+    allowed = CONSOLE_LISTING_SUFFIX_WORDS | CONSOLE_TITLE_FILLER_WORDS | {
+        token for word in rule.get("must_contain", []) for token in WORD_RE.findall(norm(word))
+    }
+    words = WORD_RE.findall(canonicalize_product_title(title))
+    return bool(words) and all(
+        word in allowed or word.isdigit() or STORAGE_SIZE_RE.fullmatch(word)
+        for word in words
+    )
 
 
 LEADING_NOISE_RE = re.compile(r"^[^\w]+")
@@ -1744,6 +1773,10 @@ def strict_product_type_check(source_search, rule, title, cfg=None, item_text=""
             # « Leçons de cuisine – Nintendo DS / 3DS / 2DS » : une liste de
             # compatibilité décrit un jeu ou un accessoire, pas une console.
             return False, "liste de compatibilité (DS / 3DS / 2DS…) : jeu ou accessoire"
+        if rule.get("console_words_only") and not _title_has_only_console_words(title, rule):
+            # Règle « modèle à confirmer » : sans modèle précis, on n'accepte
+            # qu'un titre qui ne parle que de la console elle-même.
+            return False, "titre qui parle d'autre chose que la console : jeu ou accessoire probable"
         if (not has_console_word and
                 _console_platform_preceded_by_product_name(title, rule)):
             return False, "nom de produit avant la plateforme: probablement un jeu"

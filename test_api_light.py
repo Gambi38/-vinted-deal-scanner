@@ -772,7 +772,7 @@ class ApiOnlyTests(unittest.TestCase):
 
     def test_market_profile_loads_all_valid_products(self):
         searches = bot.load_target_products()
-        self.assertEqual(len(searches), 144)
+        self.assertEqual(len(searches), 148)
         types = {search["product_type"] for search in searches}
         self.assertTrue({"CONSOLE", "GAME", "ACCESSORY"}.issubset(types))
 
@@ -815,7 +815,7 @@ class ApiOnlyTests(unittest.TestCase):
     def test_dedicated_console_catalog_has_prices_and_descriptions(self):
         data = bot.load_json(bot.CONSOLES_TARGETS_PATH, {})
         products = data.get("products", [])
-        self.assertEqual(len(products), 36)
+        self.assertEqual(len(products), 40)   # dont 4 « modèle à confirmer »
         for product in products:
             self.assertEqual(product.get("type"), "CONSOLE", product.get("name"))
             self.assertTrue(product.get("description"), product.get("name"))

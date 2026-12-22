@@ -56,8 +56,13 @@ class ProductClassifierTests(unittest.TestCase):
 
     def test_spaced_word_can_join_without_static_alias(self):
         self.assertEqual(
+            canonicalize_product_title("Play Station Vita", ("playstation",)),
+            "playstation vita",
+        )
+        # Avec un numéro, le nom complet devient l'abréviation du catalogue.
+        self.assertEqual(
             canonicalize_product_title("Play Station 5", ("playstation",)),
-            "playstation 5",
+            "ps5",
         )
 
     def test_accents_and_punctuation_are_normalised(self):
