@@ -3447,3 +3447,8 @@ if __name__ == "__main__":
         run_async(run_workflow_session)
     except KeyboardInterrupt:
         LOGGER.info("Arrêt demandé")
+    except CatalogUnavailable as exc:
+        # Refus de Vinted (souvent HTTP 403) : un message clair suffit, la
+        # trace Python n'apprend rien. Le code 1 garde le passage « en échec ».
+        LOGGER.error("Arrêt du passage : %s", exc)
+        sys.exit(1)

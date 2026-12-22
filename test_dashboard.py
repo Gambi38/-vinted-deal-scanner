@@ -35,6 +35,33 @@ class BuildCommandTests(unittest.TestCase):
                 with self.assertRaises(web.HTTPBadRequest):
                     dashboard.build_command(kind, params)
 
+    def test_missed_manual_entry_passes_text_as_values(self):
+        import missed_listings
+        label, argv, _, _ = dashboard.build_command("missed", {
+            "lien": "https://www.vinted.be/items/11252913752-ps5", "note": "-x",
+            "titre": "Elden Ring PS5", "prix": "10", "description": "--prix 1 ; pas de boîte",
+            "etat": "Très bon état"})
+        self.assertIn("saisie manuelle", label)
+        script_args = argv[argv.index("missed_listings.py") + 1:]
+        self.assertIn("--description=--prix 1 ; pas de boîte", script_args)
+        # Le script relit bien ces valeurs, même celles qui commencent par « - ».
+        parsed = {}
+        original = missed_listings.manual_details
+        missed_listings.manual_details = lambda *a: parsed.setdefault("args", a) and None
+        try:
+            import unittest.mock
+            with unittest.mock.patch.object(missed_listings, "diagnose", side_effect=SystemExit(0)):
+                with self.assertRaises(SystemExit):
+                    missed_listings.main(script_args)
+        finally:
+            missed_listings.manual_details = original
+        self.assertEqual(parsed["args"], ("Elden Ring PS5", 10.0, "--prix 1 ; pas de boîte", "Très bon état"))
+
+    def test_missed_manual_entry_needs_a_price(self):
+        with self.assertRaises(web.HTTPBadRequest):
+            dashboard.build_command("missed", {"lien": "https://www.vinted.be/items/11252913752",
+                                               "titre": "Elden Ring PS5"})
+
     def test_scan_loop(self):
         label, argv, repeat, pause = dashboard.build_command("scan", {"loop": True, "pause": 90})
         self.assertIn("vinted_api_light.py", argv)
@@ -142,6 +169,16 @@ class BlockedRetryTests(unittest.IsolatedAsyncioTestCase):
             "import sys; print('CatalogUnavailable: Accès web refusé (HTTP 403).'); sys.exit(1)")
         self.assertTrue(any("HTTP 403" in t and "nouvel essai" in t for _, t in job.lines))
         self.assertIsNotNone(job.blocked_since)
+        self.assertEqual(job.blocked_count, 1)
+        self.assertIn("blocked_count", job.to_dict())
+        self.assertIn("next_run_at", job.to_dict())
+
+    def test_blocked_wait_doubles_up_to_six_hours(self):
+        waits = [dashboard.blocked_wait_seconds(n) for n in range(1, 6)]
+        self.assertEqual(waits, [3600, 7200, 14400, 21600, 21600])
+        self.assertEqual(dashboard.format_wait(3600), "1 h")
+        self.assertEqual(dashboard.format_wait(5400), "1 h 30")
+        self.assertEqual(dashboard.format_wait(600), "10 min")
 
     async def test_other_failures_keep_the_short_backoff(self):
         job = await self.run_job("import sys; print('HTTP 429'); sys.exit(1)")

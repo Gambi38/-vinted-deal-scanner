@@ -51,11 +51,12 @@
 
   .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 16px; }
   .toolbar input[type=search] { flex: 1; min-width: 220px; }
-  input, select {
+  input, select, textarea {
     background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
     outline: none;
   }
-  input:focus, select:focus { border-color: var(--blue); }
+  textarea { color: inherit; font: inherit; resize: vertical; box-sizing: border-box; }
+  input:focus, select:focus, textarea:focus { border-color: var(--blue); }
   label.chk { display: flex; align-items: center; gap: 6px; color: var(--muted); cursor: pointer; white-space: nowrap; }
   .btn {
     border: 1px solid var(--line); background: var(--panel-2); border-radius: 8px; padding: 8px 14px;
@@ -99,6 +100,7 @@
   form .full { grid-column: 1 / -1; }
   form label.f { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
   .hint { font-size: 12px; color: var(--muted); line-height: 1.5; }
+  .hint.blocked { color: var(--warn); border: 1px solid var(--warn); border-radius: 8px; padding: 8px 10px; }
 
   table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
   th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); }
@@ -485,6 +487,17 @@
         <input name="lien" required placeholder="https://www.vinted.be/items/…" style="flex:2;min-width:220px">
         <input name="note" placeholder="Pourquoi c'est intéressant (optionnel)" style="flex:2;min-width:180px">
         <button class="btn primary" type="submit">Analyser</button>
+        <details id="missed-manual" style="flex-basis:100%">
+          <summary class="muted" style="cursor:pointer">Saisie manuelle (si Vinted refuse de montrer la page)</summary>
+          <p class="hint" style="margin:6px 0">Recopie l'annonce depuis l'appli Vinted : le bot l'analyse sans lire la page
+            (marge, prix plafond, preuves, étape où il l'aurait perdue). Le statut « encore en vente » n'est pas vérifié.</p>
+          <div class="toolbar" style="margin:0">
+            <input name="titre" maxlength="200" placeholder="Titre de l'annonce" style="flex:3;min-width:200px">
+            <input name="prix" type="number" min="0.5" max="10000" step="0.01" inputmode="decimal" placeholder="Prix €" style="flex:1;min-width:90px">
+            <input name="etat" maxlength="60" placeholder="État (optionnel)" style="flex:1;min-width:120px">
+          </div>
+          <textarea name="description" maxlength="4000" rows="3" placeholder="Description (optionnel mais conseillé : pannes, accessoires…)" style="width:100%;margin-top:8px"></textarea>
+        </details>
       </form>
       <div id="missed-list" class="grid"></div>
     </div>
@@ -1132,6 +1145,7 @@ function missedCard(m) {
         : null,
     el("div", {class: "body"},
       el("div", {class: "title"}, m.titre || `Annonce ${m.item_id}`),
+      m.saisie_manuelle ? el("div", {class: "hint"}, "Analysée d'après ta saisie : statut non vérifié sur Vinted.") : null,
       el("div", {class: "prices"}, el("span", {class: "price"}, eur(m.prix)),
         m.plafond != null ? el("span", {class: "muted"}, `plafond ${eur(m.plafond, 0)}`) : null),
       el("div", {class: ok ? "margin" : "risk"}, m.explication),
@@ -1145,9 +1159,16 @@ function missedCard(m) {
 $("#missed-form").addEventListener("submit", async e => {
   e.preventDefault();
   const f = new FormData(e.target);
-  const job = await startJob({kind: "missed", lien: f.get("lien"), note: f.get("note")});
+  const params = {kind: "missed", lien: f.get("lien"), note: f.get("note")};
+  const titre = String(f.get("titre") || "").trim();
+  if (titre) {
+    if (!f.get("prix")) { toast("Indique aussi le prix de l'annonce"); return; }
+    Object.assign(params, {titre, prix: Number(f.get("prix")), etat: f.get("etat"), description: f.get("description")});
+  }
+  const job = await startJob(params);
   if (!job) return;
   e.target.reset();
+  $("#missed-manual").open = false;
   document.querySelector('nav button[data-tab="learn"]').click();
   toast("Analyse lancée : le diagnostic s'affiche dans une minute environ");
   const timer = setInterval(async () => {
@@ -1530,8 +1551,18 @@ function renderJobs() {
     + (recent.returncode === 0 ? "" : " (avec arrêt ou erreur)") : " · Aucun passage terminé depuis l’ouverture du serveur";
   const lastScan = scans[0];
   const browserFailed = lastScan && lastScan.browser_failed;
+  const blockedJob = scans.find(j => j.running && j.blocked_since);
+  const hhmm = t => new Date(t * 1000).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"});
+  const blockedText = blockedJob
+    ? `Vinted bloque le scanner (HTTP 403) depuis ${new Date(blockedJob.blocked_since * 1000).toLocaleString([], {weekday:"short", hour:"2-digit", minute:"2-digit"})}`
+      + ` · ${blockedJob.blocked_count || 1} refus d’affilée`
+      + (blockedJob.next_run_at ? ` · prochain essai à ${hhmm(blockedJob.next_run_at)}` : "")
+      + " · aucun contournement tenté. En attendant : alertes de recherche de l’appli Vinted + onglet Apprentissage."
+    : "";
+  $("#radar-health").classList.toggle("blocked", Boolean(blockedJob));
   $("#radar-health").textContent = state.data.review_only
     ? "Tableau complémentaire · Les scans se gèrent depuis le tableau principal (port 8765)."
+    : blockedJob ? blockedText
     : (browserFailed ? "Dernier démarrage en échec : Chromium n’a lu aucune annonce."
       : (scanning ? "Scan ou veille active" : "Scanner arrêté") + last)
       + " · Une fiche affichée ne garantit pas que l’annonce est encore disponible.";

@@ -52,6 +52,18 @@ class MissedListingTests(unittest.TestCase):
         self.assertEqual(result["verdict"], "Fraîcheur")
         self.assertIn("11 h", result["explication"])
 
+    def test_manual_entry_is_analysed_without_the_page(self):
+        info = ml.manual_details("  Elden Ring   PS5 ", 10, "Jeu testé, fonctionne", "Très bon état")
+        self.assertEqual(info["titre"], "Elden Ring PS5")
+        self.assertEqual(info["source"], "manuel")
+        result = ml.diagnose("11250000005", info, self.ctx)
+        steps = self.steps(result)
+        self.assertTrue(result["saisie_manuelle"])
+        self.assertTrue(steps["Statut"]["ok"])
+        self.assertIn("saisie manuelle", steps["Statut"]["detail"])
+        self.assertTrue(steps["Produit reconnu"]["ok"])
+        self.assertTrue(steps["Rentabilité"]["ok"])
+
     def test_search_coverage(self):
         self.assertEqual(ml.covering_queries("Super Switch OLED blanche", "", ["switch oled", "ps5"]),
                          ["switch oled"])

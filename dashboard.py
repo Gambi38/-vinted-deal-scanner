@@ -41,6 +41,7 @@ CONFIG_PATH = ROOT / "config.json"
 RESULT_MARKER = "@@RESULT@@"
 MAX_LOG_LINES = 800
 BLOCKED_RETRY_SECONDS = 3600     # après un refus HTTP 403 de Vinted
+BLOCKED_MAX_SECONDS = 6 * 3600   # attente maximale entre deux essais bloqués
 
 
 # ------------------------------------------------------------------ lecture
@@ -369,6 +370,8 @@ class Job:
         self.runs = 0
         self.failures = 0
         self.blocked_since = None
+        self.blocked_count = 0
+        self.next_run_at = None
         self.stopping = False
         self.proc: asyncio.subprocess.Process | None = None
 
@@ -383,12 +386,32 @@ class Job:
             "ended": self.ended, "returncode": self.returncode,
             "runs": self.runs, "repeat": self.repeat, "result": self.result,
             "blocked_since": self.blocked_since,
+            "blocked_count": self.blocked_count,
+            "next_run_at": self.next_run_at,
             "last_line": self.lines[-1][1] if self.lines else "",
             "browser_failed": any(("chromium" in line.casefold()
                                    and ("absent" in line.casefold() or "ne démarre pas" in line.casefold()))
                                   for _, line in self.lines)
                 and not any("Cycle |" in line or "Santé WEB" in line for _, line in self.lines),
         }
+
+
+def blocked_wait_seconds(count):
+    """Attente après le n-ième refus 403 d'affilée : 1 h, 2 h, 4 h puis 6 h.
+
+    Un 403 est un refus de la protection anti-robot de Vinted, pas un simple
+    freinage : réessayer souvent prolonge le blocage. On espace donc les essais
+    au lieu de tenter de le contourner.
+    """
+    return min(BLOCKED_MAX_SECONDS, BLOCKED_RETRY_SECONDS * 2 ** max(0, count - 1))
+
+
+def format_wait(seconds):
+    minutes = round(seconds / 60)
+    if minutes < 60:
+        return f"{minutes} min"
+    hours, rest = divmod(minutes, 60)
+    return f"{hours} h {rest:02d}" if rest else f"{hours} h"
 
 
 class JobManager:
@@ -440,19 +463,20 @@ class JobManager:
                 blocked = job.returncode and any(
                     "HTTP 403" in text for n, text in job.lines if n > run_started_line)
                 job.blocked_since = (job.blocked_since or time.time()) if blocked else None
+                job.blocked_count = job.blocked_count + 1 if blocked else 0
                 if blocked:
-                    # 403 = refus de la protection anti-robot de Vinted, pas un
-                    # simple freinage : réessayer souvent prolonge le blocage.
-                    wait = BLOCKED_RETRY_SECONDS
-                    job.log(f"… Vinted refuse l'accès (HTTP 403) : nouvel essai dans "
-                            f"{wait // 60:.0f} min, sans contournement.")
+                    wait = blocked_wait_seconds(job.blocked_count)
+                    job.log(f"… Vinted refuse l'accès (HTTP 403, refus n° {job.blocked_count}) : "
+                            f"nouvel essai dans {format_wait(wait)}, sans contournement.")
                 else:
                     job.log(f"… relance dans {wait:.0f} s"
                             + (" (Vinted a freiné, pause allongée)" if job.failures else ""))
+                job.next_run_at = time.time() + wait
                 for _ in range(int(wait)):
                     if job.stopping:
                         break
                     await asyncio.sleep(1)
+                job.next_run_at = None
                 if job.stopping:
                     break
         except Exception as exc:  # un processus en échec ne doit pas tuer l'interface
@@ -508,9 +532,19 @@ def build_command(kind, params):
         if not item_id:
             raise web.HTTPBadRequest(text="Colle le lien d'une annonce Vinted (…/items/123456789)")
         note = " ".join(str(params.get("note", "")).split())[:300]
-        return (f"Annonce manquée {item_id}",
-                python + ["missed_listings.py", f"https://www.vinted.be/items/{item_id}", "--note", note],
-                False, 0)
+        # Forme --option=valeur : un texte qui commence par « - » reste une valeur.
+        argv = python + ["missed_listings.py", f"https://www.vinted.be/items/{item_id}", f"--note={note}"]
+        title = _text(params, "titre", 200)
+        if title:
+            # Saisie manuelle quand Vinted refuse de montrer la page.
+            price = _positive(params, "prix", 0.5, 10000)
+            if price is None:
+                raise web.HTTPBadRequest(text="Indique aussi le prix de l'annonce")
+            description = str(params.get("description") or "").strip()[:4000]
+            argv += [f"--titre={title}", f"--prix={price:g}", f"--description={description}",
+                     f"--etat={_text(params, 'etat', 60)}"]
+        return (f"Annonce manquée {item_id}" + (" (saisie manuelle)" if title else ""),
+                argv, False, 0)
 
     if kind == "repair":
         import repair_mode as rm

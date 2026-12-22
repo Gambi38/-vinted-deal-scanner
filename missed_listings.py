@@ -100,9 +100,11 @@ def diagnose(item_id, details, ctx, now=None):
         return ok
 
     status = details.get("statut")
+    manual = details.get("source") == "manuel"
     step("Statut", status in (None, "en_ligne"),
          {"vendue": "Déjà vendue", "reservee": "Réservée", "retiree": "Retirée ou introuvable",
-          "en_ligne": "Toujours en vente", None: "Statut illisible"}.get(status, status))
+          "en_ligne": "Toujours en vente",
+          None: "Non vérifié (saisie manuelle)" if manual else "Statut illisible"}.get(status, status))
 
     covering = covering_queries(title, description, ctx["queries"])
     step("Recherches du bot", bool(covering),
@@ -201,6 +203,7 @@ def diagnose(item_id, details, ctx, now=None):
             "Toutes les étapes passent maintenant : le bot l'aurait remontée avec les réglages actuels.",
         "suggestion": suggestion(failed, covering, product),
         "analyse": analysis,
+        "saisie_manuelle": manual,
         "diagnostique_le": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
 
@@ -236,6 +239,18 @@ def record(result, path=MISSED_PATH):
     })
 
 
+def manual_details(title, price, description="", condition=""):
+    """Annonce décrite à la main, au même format que parse_item_page."""
+    return {
+        "titre": " ".join(str(title).split())[:200],
+        "prix": float(price),
+        "description": str(description or "").strip()[:4000],
+        "etat": " ".join(str(condition or "").split())[:60] or None,
+        "statut": None, "nb_photos": None, "photos": [],
+        "source": "manuel",
+    }
+
+
 async def fetch_page(item_id):
     from playwright.async_api import async_playwright
     from item_status import item_url
@@ -254,18 +269,29 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Diagnostic d'une annonce manquée")
     parser.add_argument("lien")
     parser.add_argument("--note", default="")
+    # Saisie manuelle : quand Vinted refuse la page (HTTP 403), tu recopies le
+    # titre, le prix et la description depuis l'appli. Rien n'est lu sur Vinted.
+    parser.add_argument("--titre", default="")
+    parser.add_argument("--prix", type=float, default=None)
+    parser.add_argument("--description", default="")
+    parser.add_argument("--etat", default="")
     args = parser.parse_args(argv)
     item_id = extract_item_id(args.lien)
     if not item_id:
         print("Lien d'annonce Vinted invalide.")
         return 2
-    from item_details import parse_item_page
-    print(f"Lecture de l'annonce {item_id}…", flush=True)
-    status, page = asyncio.run(fetch_page(item_id))
-    if status in (401, 403, 429):
-        print(f"Vinted refuse l'accès (HTTP {status}) : réessaie dans quelques minutes.")
-        return 2
-    details = parse_item_page(page, status)
+    if args.titre.strip() and args.prix:
+        print(f"Analyse de l'annonce {item_id} d'après ta saisie (page Vinted non lue).", flush=True)
+        details = manual_details(args.titre, args.prix, args.description, args.etat)
+    else:
+        from item_details import parse_item_page
+        print(f"Lecture de l'annonce {item_id}…", flush=True)
+        status, page = asyncio.run(fetch_page(item_id))
+        if status in (401, 403, 429):
+            print(f"Vinted refuse l'accès (HTTP {status}). Recopie le titre, le prix et la "
+                  "description de l'annonce dans « Saisie manuelle » pour l'analyser quand même.")
+            return 2
+        details = parse_item_page(page, status)
     print("Chargement des règles du bot…", flush=True)
     result = diagnose(item_id, details, build_context())
     result["note"] = args.note[:300]
